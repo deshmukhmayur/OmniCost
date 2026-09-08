@@ -340,23 +340,26 @@ fn cmd_config_set_electricity(rate: Option<f64>, mode: Option<String>, path: Opt
             .into());
         }
     }
-    let (mut cfg, path) = load_config(path.as_ref())?;
+    let (_cfg, path) = load_config(path.as_ref())?;
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|e| OmniError::Io(format!("{}: {}", path.display(), e)))?;
+    let mut edited = raw.clone();
     if let Some(r) = rate {
-        cfg.electricity.flat_rate_per_kwh = r;
+        edited = config::set_number_field(&edited, "flat_rate_per_kwh", r);
     }
     if let Some(m) = mode {
         config::validate_mode(&m)?;
-        if m == "slabs" && cfg.electricity.msedcl_slabs.is_empty() {
-            return Err(OmniError::InvalidConfig(
-                "cannot switch to slab mode: no msedcl_slabs defined in config".into(),
-            )
-            .into());
-        }
-        cfg.electricity.mode = m;
+        edited = config::set_string_field(&edited, "mode", &m);
     }
-    // Re-validate whole config (slab shapes etc.) before persisting.
-    config::validate(&cfg)?;
-    config::save(&cfg, &path)?;
+    // Validate the edited text before persisting so a bad edit never lands.
+    let parsed = config::parse_config_str(&edited)?;
+    if parsed.electricity.mode == "slabs" && parsed.electricity.msedcl_slabs.is_empty() {
+        return Err(OmniError::InvalidConfig(
+            "cannot switch to slab mode: no msedcl_slabs defined in config".into(),
+        )
+        .into());
+    }
+    config::write_raw(&path, &edited)?;
     println!("Updated {}", path.display());
     Ok(())
 }
