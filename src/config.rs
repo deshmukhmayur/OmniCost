@@ -117,8 +117,109 @@ pub fn resolve_config_path(flag: Option<&Path>) -> PathBuf {
     default_config_path()
 }
 
+/// Strip JSONC syntax (// and /* */ comments, trailing commas) so the
+/// result is plain JSON. Comment/comma markers inside string literals are
+/// preserved.
+pub fn strip_jsonc(input: &str) -> String {
+    let without_comments = strip_comments(input);
+    strip_trailing_commas(&without_comments)
+}
+
+fn strip_comments(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            if c == '\\' {
+                if let Some(&n) = chars.peek() {
+                    out.push(n);
+                    chars.next();
+                }
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                in_string = true;
+                out.push(c);
+            }
+            '/' => match chars.peek() {
+                Some('/') => {
+                    while let Some(&n) = chars.peek() {
+                        if n == '\n' {
+                            break;
+                        }
+                        chars.next();
+                    }
+                }
+                Some('*') => {
+                    chars.next();
+                    loop {
+                        match chars.next() {
+                            Some('*') if chars.peek() == Some(&'/') => {
+                                chars.next();
+                                break;
+                            }
+                            Some(_) => {}
+                            None => break,
+                        }
+                    }
+                }
+                _ => out.push(c),
+            },
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn strip_trailing_commas(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            if c == '\\' {
+                if let Some(&n) = chars.peek() {
+                    out.push(n);
+                    chars.next();
+                }
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        if c == '"' {
+            in_string = true;
+            out.push(c);
+            continue;
+        }
+        if c == ',' {
+            let mut lookahead = chars.clone();
+            let mut next = None;
+            while let Some(n) = lookahead.next() {
+                if !n.is_whitespace() {
+                    next = Some(n);
+                    break;
+                }
+            }
+            if matches!(next, Some('}') | Some(']')) {
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Load config, creating defaults on first run. Returns the config, the path
 /// it was loaded from, and whether defaults were freshly written.
+/// Config files may be JSONC (comments and trailing commas allowed).
 pub fn load(path: &Path) -> Result<(Config, PathBuf, bool), OmniError> {
     if !path.exists() {
         let config = default_config();
@@ -127,8 +228,13 @@ pub fn load(path: &Path) -> Result<(Config, PathBuf, bool), OmniError> {
     }
     let raw = std::fs::read_to_string(path)
         .map_err(|e| OmniError::Io(format!("{}: {}", path.display(), e)))?;
-    let config: Config = serde_json::from_str(&raw).map_err(|e| {
-        OmniError::InvalidConfig(format!("{} is not valid JSON: {}", path.display(), e))
+    let cleaned = strip_jsonc(&raw);
+    let config: Config = serde_json::from_str(&cleaned).map_err(|e| {
+        OmniError::InvalidConfig(format!(
+            "{} is not valid JSON/JSONC: {}",
+            path.display(),
+            e
+        ))
     })?;
     validate(&config)?;
     Ok((config, path.to_path_buf(), false))

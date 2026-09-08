@@ -1,4 +1,4 @@
-use omnicost::config::{default_config, load, save, validate, validate_slabs, Slab};
+use omnicost::config::{default_config, load, save, strip_jsonc, validate, validate_slabs, Slab};
 use std::fs;
 
 fn temp_path(name: &str) -> std::path::PathBuf {
@@ -68,6 +68,51 @@ fn overlapping_slabs_rejected() {
     // closed top tier rejected
     let closed = vec![Slab { min_units: 0.0, max_units: Some(100.0), rate: 5.5 }];
     assert!(validate_slabs(&closed).is_err());
+}
+
+#[test]
+fn jsonc_comments_and_trailing_commas_parse() {
+    let path = temp_path("jsonc");
+    fs::write(
+        &path,
+        r#"
+// OmniCost config — edit freely
+{
+  // Maharashtra baselines
+  "currency": "INR", /* rupees only */
+  "symbol": "₹",
+  "tax": {
+    "enable_gst": true,
+    "gst_rate_percent": 18.0,
+  },
+  "electricity": {
+    "mode": "flat",
+    "flat_rate_per_kwh": 8.5,
+    "msedcl_slabs": [],
+  },
+  "labor": { "default_rate": 200.0 },
+  "margin": { "default_percent": 0.0 },
+}
+"#,
+    )
+    .unwrap();
+    let (cfg, _, created) = load(&path).unwrap();
+    assert!(!created);
+    assert_eq!(cfg.currency, "INR");
+    assert!((cfg.electricity.flat_rate_per_kwh - 8.5).abs() < 1e-9);
+    let _ = fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn jsonc_markers_inside_strings_are_preserved() {
+    let cleaned = strip_jsonc(r#"{"a": "http://x", "b": "/* not a comment */"}"#);
+    let v: serde_json::Value = serde_json::from_str(&cleaned).unwrap();
+    assert_eq!(v["a"], "http://x");
+    assert_eq!(v["b"], "/* not a comment */");
+    // URL after a value outside a string is still a comment
+    let cleaned = strip_jsonc(r#"{"a": 1} // http://ignored"#);
+    let v: serde_json::Value = serde_json::from_str(&cleaned).unwrap();
+    assert_eq!(v["a"], 1);
 }
 
 #[test]
