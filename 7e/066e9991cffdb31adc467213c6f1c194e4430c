@@ -1,0 +1,40 @@
+tests/config_tests.rs
+  s_c096e8b488b640::t_3beec9da30db6b 1-4
+  s_c096e8b488b640::t_8b7b57cf12e0fc 141-143,145
+  s_c096e8b488b640::t_d95b1a3f6d1549 147,150
+  s_c096e8b488b640::t_7f43d029452dde 148-149
+  s_c096e8b488b640::t_23c1a43c551c96 155
+  s_c096e8b488b640::t_74f557f9db2bf8 123
+  s_c096e8b488b640::t_266561a0359fac 121-122,124-140,144,146,151-154,156-161
+src/config.rs
+  s_c096e8b488b640::t_ffe2f0f3ea361a 329
+  s_c096e8b488b640::t_33db52db00b530 22
+  s_c096e8b488b640::t_dac4169497893f 232-234
+  s_c096e8b488b640::t_0a85f2bd60e2c5 252-257,261,265-268,270-276,280-281,283-304,306-328,330-363,365-389,391-424,426-436
+  s_c096e8b488b640::t_e8541e096314ca 269,305,364,390,425
+  s_c096e8b488b640::t_1d926a22402ed6 277-279,282
+  s_c096e8b488b640::t_f039cc91338b87 235-246,248
+  s_c096e8b488b640::t_92a0c5d54ed4aa 437
+src/main.rs
+  s_c096e8b488b640::t_8d6ab9270eccee 343-346,348,352-360,362
+tests/integration_tests.rs
+  s_c096e8b488b640::t_0bf459b9fe65a9 106-110,112-123
+  s_c096e8b488b640::t_ac4bd6d3e0afdb 111
+  s_c096e8b488b640::t_e0d09e70d44299 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "7e066e9991cffdb31adc467213c6f1c194e4430c",
+  "prompts": {},
+  "sessions": {
+    "s_c096e8b488b640": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_f7e6d3d0affeH2yYUxvGIj5244",
+        "model": "z-ai/glm-5.3-flash"
+      },
+      "human_author": "Mayur Deshmukh <deshmukhmayur@outlook.com>"
+    }
+  }
+}
