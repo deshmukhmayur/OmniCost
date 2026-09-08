@@ -1,0 +1,21 @@
+README.md
+  s_c096e8b488b640::t_8000c5ce4c6d89 1-151
+LICENSE
+  s_c096e8b488b640::t_bb64ef64c21fe1 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "81085278a28b02766ab600de8be68b631008a5ce",
+  "prompts": {},
+  "sessions": {
+    "s_c096e8b488b640": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_f7e6d3d0affeH2yYUxvGIj5244",
+        "model": "z-ai/glm-5.3-flash"
+      },
+      "human_author": "Mayur Deshmukh <deshmukhmayur@outlook.com>"
+    }
+  }
+}
