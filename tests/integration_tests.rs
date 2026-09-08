@@ -103,25 +103,6 @@ fn config_show_prints_resolved_config() {
 }
 
 #[test]
-fn config_set_electricity_preserves_jsonc_comments() {
-    let dir = temp_dir("setelec-jsonc");
-    let path = dir.join("config.json");
-    std::fs::write(
-        &path,
-        "// my edits below\n{\"currency\": \"INR\", \"symbol\": \"₹\", \"tax\": {\"enable_gst\": true, \"gst_rate_percent\": 18.0}, \"electricity\": {\"mode\": \"flat\", \"flat_rate_per_kwh\": 8.5, /* keep */ \"msedcl_slabs\": [{\"min_units\": 0, \"max_units\": 100, \"rate\": 5.5}, {\"min_units\": 101, \"max_units\": null, \"rate\": 8.9}]}, \"labor\": {\"default_rate\": 200.0}, \"margin\": {\"default_percent\": 0.0}}\n",
-    )
-    .unwrap();
-    let (code, _, stderr) = run(&dir, &["config", "set-electricity", "--rate", "10.25", "--mode", "slabs"]);
-    assert_eq!(code, 0, "stderr: {}", stderr);
-    let saved = std::fs::read_to_string(&path).unwrap();
-    assert!(saved.contains("// my edits below"), "comments lost:\n{}", saved);
-    assert!(saved.contains("/* keep */"), "comments lost:\n{}", saved);
-    assert!(saved.contains("10.25"));
-    assert!(saved.contains("\"mode\": \"slabs\""));
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
 fn config_set_electricity_persists() {
     let dir = temp_dir("setelec");
     let (code, _, stderr) = run(&dir, &["config", "set-electricity", "--rate", "10.25", "--mode", "slabs"]);

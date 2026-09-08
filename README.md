@@ -126,7 +126,6 @@ Config lives at `~/.config/omnicost/config.json` (override with `OMNICOST_CONFIG
 
 Notes:
 
-- Config files may be JSONC — `//` and `/* */` comments and trailing commas are allowed.
 - Slab tiers must be contiguous (`min_units` = previous `max_units` + 1), rates must be positive, and the top tier must be open-ended (`"max_units": null`). Invalid configs fail with a readable error naming the offending field.
 - Only `INR` is supported in v1; other currencies error cleanly.
 
