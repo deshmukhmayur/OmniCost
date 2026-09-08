@@ -1,0 +1,22 @@
+LICENSE
+  s_c096e8b488b640::t_ac1109f0f0998a 1-202
+README.md
+  s_c096e8b488b640::t_8000c5ce4c6d89 1-150
+  s_c096e8b488b640::t_759da9554523e3 151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "41e2c961864d89b4d2cf8178b2d7e523d60313b7",
+  "prompts": {},
+  "sessions": {
+    "s_c096e8b488b640": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_f7e6d3d0affeH2yYUxvGIj5244",
+        "model": "z-ai/glm-5.3-flash"
+      },
+      "human_author": null
+    }
+  }
+}
