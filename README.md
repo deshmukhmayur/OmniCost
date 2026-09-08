@@ -28,7 +28,7 @@ Existing calculators stop at filament weight. OmniCost models the costs that act
 Requires the [Rust toolchain](https://rustup.rs) (1.70+).
 
 ```sh
-git clone https://github.com/<your-username>/omnicost.git
+git clone https://github.com/deshmukhmayur/omnicost.git
 cd omnicost
 cargo install --path .
 ```
