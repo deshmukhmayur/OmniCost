@@ -1,0 +1,22 @@
+# AGENTS.md
+
+Rust CLI (`omnicost`) that estimates the true cost of creative projects — filament, electricity (MSEDCL slabs), labor, wear-and-tear, GST — for Indian makers and illustrators. v1 scope is 3D printing; the architecture must leave room for art/illustration modules later.
+
+The product brief lives in `intent.md`. Read it before designing anything user-facing (flags, config schema, output format); it is the source of truth for scope and the open questions.
+
+## Constraints that shape code decisions
+
+- **Modular domain split**: core financial metrics (hourly labor, power usage, tax, profit margin) must stay decoupled from domain-specific inputs (printer specs vs. canvas/medium specs). Cost math is shared; the inputs that feed it are pluggable.
+- **Zero heavy dependencies**: `clap` for CLI parsing, `serde`/`serde_json` for config. Anything beyond that needs justification.
+- **Strict offline**: no network calls, ever. No crates that pull in HTTP clients.
+- **Regional defaults**: INR (₹) formatting, GST calculations, and MSEDCL electricity slab tiers must be explicit and user-configurable, never hard-coded assumptions.
+
+## Environment notes
+
+- Config lives at `~/.config/omnicost/config.json` (user-editable JSON; validate and fail with a readable message).
+- The Rust toolchain may not be installed in a fresh environment. If `cargo` is missing, install via rustup before building or testing; state this rather than silently skipping verification.
+
+## Conventions
+
+- INR amounts: format with the ₹ symbol and Indian digit grouping (1,00,000) in user-facing output; store raw values internally.
+- New cost components (a material, a slab, a tax rule) are added as data/config, not as new code paths in the cost engine.
