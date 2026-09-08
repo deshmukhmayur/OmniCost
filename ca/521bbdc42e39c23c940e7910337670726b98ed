@@ -1,0 +1,56 @@
+tests/integration_tests.rs
+  s_c096e8b488b640::t_caa413a77cc3eb 1-79,81-114
+  s_c096e8b488b640::t_4f85d486f56b46 80
+src/config.rs
+  s_c096e8b488b640::t_d28d9641593aec 1-48,50-109,111-234
+  s_c096e8b488b640::t_26083f5e32df3a 110
+  s_c096e8b488b640::t_2a9e61a7ac0df7 49
+src/core/finance.rs
+  s_c096e8b488b640::t_3631267b4af810 1-123
+src/main.rs
+  s_c096e8b488b640::t_73735c03da15fd 420-422
+  s_c096e8b488b640::t_a82547f46cd321 129
+  s_c096e8b488b640::t_2108a1770ee523 1-128,130-419,423-457
+src/modules/mod.rs
+  s_c096e8b488b640::t_1dc431abfaabd8 1-3
+src/core/types.rs
+  s_c096e8b488b640::t_f6f782d44d6e52 1-17
+Cargo.toml
+  s_c096e8b488b640::t_7dd466a2de8f2c 7-12
+  s_c096e8b488b640::t_1a3bd00b0770a6 4-6
+src/modules/print_3d.rs
+  s_c096e8b488b640::t_dd551382fe89ce 92
+  s_c096e8b488b640::t_def7dec7aebfd1 1-91,93-120
+tests/calculation_tests.rs
+  s_c096e8b488b640::t_fa1123ed334c58 6,12
+  s_c096e8b488b640::t_5e9facbf3f7ec9 29
+  s_c096e8b488b640::t_77b12afdbbc533 1-5,7-11,13-28,30-34,36-95,97-111,113-121
+  s_c096e8b488b640::t_d379bbbd5ab067 96
+  s_c096e8b488b640::t_24d492eff41227 35,112
+tests/config_tests.rs
+  s_c096e8b488b640::t_075d396940086b 1-83
+src/lib.rs
+  s_c096e8b488b640::t_6a10f074031b99 1-4
+src/errors.rs
+  s_c096e8b488b640::t_b6a200beff7477 1-42
+src/core/mod.rs
+  s_c096e8b488b640::t_3d73b6626543e6 1-11
+Cargo.lock
+  s_c096e8b488b640::t_1490cf038fbbfe 1-530
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ca521bbdc42e39c23c940e7910337670726b98ed",
+  "prompts": {},
+  "sessions": {
+    "s_c096e8b488b640": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_f7e6d3d0affeH2yYUxvGIj5244",
+        "model": "z-ai/glm-5.3-flash"
+      },
+      "human_author": "Mayur Deshmukh <deshmukhmayur@outlook.com>"
+    }
+  }
+}
