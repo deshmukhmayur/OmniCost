@@ -1,0 +1,24 @@
+src/config.rs
+  s_c096e8b488b640::t_47e528b96a52c4 120-219,222,231-237
+tests/config_tests.rs
+  s_c096e8b488b640::t_9384b6d3cd71b5 1
+  s_c096e8b488b640::t_55f5cb8c2e1d08 73-117
+README.md
+  s_c096e8b488b640::t_6c2a52602377ba 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "c6c397587ccad8127662c4101f634e08ddd42b1e",
+  "prompts": {},
+  "sessions": {
+    "s_c096e8b488b640": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_f7e6d3d0affeH2yYUxvGIj5244",
+        "model": "z-ai/glm-5.3-flash"
+      },
+      "human_author": "Mayur Deshmukh <deshmukhmayur@outlook.com>"
+    }
+  }
+}
