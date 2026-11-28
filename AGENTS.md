@@ -20,3 +20,17 @@ The product brief lives in `intent.md`. Read it before designing anything user-f
 
 - INR amounts: format with the ₹ symbol and Indian digit grouping (1,00,000) in user-facing output; store raw values internally.
 - New cost components (a material, a slab, a tax rule) are added as data/config, not as new code paths in the cost engine.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues for this repo, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-label vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
