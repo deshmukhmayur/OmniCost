@@ -1,4 +1,4 @@
-use omnicost::core::engine::{price, ElectricityMode, ElectricitySettings, Pricing};
+use omnicost::core::engine::{price, ElectricityMode, ElectricityPricing, Pricing};
 use omnicost::core::finance::format_inr;
 use omnicost::modules::print_3d::PrintFacts;
 
@@ -20,7 +20,7 @@ fn reference_print() -> PrintFacts {
 fn reference_pricing() -> Pricing {
     Pricing {
         labor_rate: 200.0,
-        electricity: ElectricitySettings { mode: ElectricityMode::Flat, flat_rate_per_kwh: 8.5, slabs: vec![] },
+        electricity: ElectricityPricing { mode: ElectricityMode::Flat, flat_rate_per_kwh: 8.5, slabs: vec![] },
         margin_percent: 20.0,
         gst_enabled: true,
         gst_rate_percent: 18.0,

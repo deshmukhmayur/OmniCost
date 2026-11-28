@@ -5,7 +5,7 @@ use omnicost::config::{
     self, Config, ElectricityConfig, PrinterProfile, MaterialProfile, Slab,
 };
 use omnicost::core::finance::format_inr;
-use omnicost::core::engine::{self, ElectricityMode, ElectricitySettings, Estimate, Pricing};
+use omnicost::core::engine::{self, ElectricityMode, ElectricityPricing, Estimate, Pricing};
 use omnicost::errors::OmniError;
 use omnicost::modules::print_3d::PrintFacts;
 use std::path::PathBuf;
@@ -256,7 +256,7 @@ fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<(PrintFacts, Pric
         margin_percent,
         gst_enabled,
         gst_rate_percent: cfg.tax.gst_rate_percent,
-        electricity: ElectricitySettings {
+        electricity: ElectricityPricing {
             mode,
             flat_rate_per_kwh: cfg.electricity.flat_rate_per_kwh,
             slabs: cfg.electricity.msedcl_slabs.clone(),
@@ -265,13 +265,18 @@ fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<(PrintFacts, Pric
     Ok((facts, pricing))
 }
 
+/// Rows the renderer shows: every row except those that cost exactly ₹0.
+/// A sub-paisa nonzero row still counts in the base cost, so it is shown.
+fn visible_rows(e: &Estimate) -> impl Iterator<Item = &engine::EstimateRow> {
+    e.rows.iter().filter(|r| r.cost != 0.0)
+}
+
 fn render_print3d(cfg: &Config, b: &Estimate, slab_mode: bool) {
     let sym = &cfg.symbol;
     println!(" OmniCost — 3D Print Estimate\n");
     println!("{:<14}{:<30}{:>12}", "Component", "Detail", "Cost");
     println!("{}", "─".repeat(56));
-    // Hide rows that cost ₹0 (as displayed).
-    for row in b.rows.iter().filter(|r| format_inr(r.cost, sym) != format_inr(0.0, sym)) {
+    for row in visible_rows(b) {
         println!("{:<14}{:<30}{:>12}", row.label, row.detail, format_inr(row.cost, sym));
     }
     println!("{}", "─".repeat(56));
@@ -360,6 +365,23 @@ fn _type_witness(_: &ElectricityConfig, _: &Slab) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renderer_hides_only_rows_costing_exactly_zero() {
+        let row = |label: &str, cost: f64| engine::EstimateRow { label: label.into(), detail: String::new(), cost };
+        let e = Estimate {
+            rows: vec![row("Material", 102.0), row("Wear", 0.0), row("Energy", 0.001), row("Labor", 0.0)],
+            base_cost: 102.001,
+            margin_percent: 0.0,
+            margin_amount: 0.0,
+            gst_enabled: false,
+            gst_rate_percent: 0.0,
+            gst_amount: 0.0,
+            final_price: 102.001,
+        };
+        let shown: Vec<&str> = visible_rows(&e).map(|r| r.label.as_str()).collect();
+        assert_eq!(shown, ["Material", "Energy"]);
+    }
 
     fn test_config() -> Config {
         config::default_config()

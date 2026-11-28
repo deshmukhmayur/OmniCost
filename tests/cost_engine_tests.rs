@@ -1,16 +1,16 @@
 use omnicost::config::Slab;
-use omnicost::core::engine::{price, CostLine, ElectricityMode, ElectricitySettings, Estimate, Pricing, Project};
+use omnicost::core::engine::{price, CostLine, ElectricityMode, ElectricityPricing, Estimate, Pricing, Project};
 
 fn close(a: f64, b: f64) {
     assert!((a - b).abs() < 1e-9, "{a} != {b}");
 }
 
-fn flat(rate: f64) -> ElectricitySettings {
-    ElectricitySettings { mode: ElectricityMode::Flat, flat_rate_per_kwh: rate, slabs: vec![] }
+fn flat(rate: f64) -> ElectricityPricing {
+    ElectricityPricing { mode: ElectricityMode::Flat, flat_rate_per_kwh: rate, slabs: vec![] }
 }
 
-fn msedcl() -> ElectricitySettings {
-    ElectricitySettings {
+fn msedcl() -> ElectricityPricing {
+    ElectricityPricing {
         mode: ElectricityMode::Slabs,
         flat_rate_per_kwh: 0.0,
         slabs: vec![
@@ -21,7 +21,7 @@ fn msedcl() -> ElectricitySettings {
     }
 }
 
-fn pricing(electricity: ElectricitySettings) -> Pricing {
+fn pricing(electricity: ElectricityPricing) -> Pricing {
     Pricing { labor_rate: 200.0, electricity, margin_percent: 20.0, gst_enabled: true, gst_rate_percent: 18.0 }
 }
 
@@ -29,8 +29,11 @@ fn line(label: &str, quantity: f64, rate: f64, detail: &str) -> CostLine {
     CostLine { label: label.into(), quantity, rate, detail: detail.into() }
 }
 
-fn energy_only(kwh: f64, electricity: ElectricitySettings) -> Estimate {
-    price(&Project { cost_lines: vec![], kwh: Some(kwh), labor_hours: 0.0 }, &pricing(electricity))
+/// Prices a Project with only kWh, keeping just its energy rows.
+fn energy_only(kwh: f64, electricity: ElectricityPricing) -> Estimate {
+    let mut e = price(&Project { cost_lines: vec![], kwh: Some(kwh), labor_hours: 0.0 }, &pricing(electricity));
+    e.rows.retain(|r| r.label == "Energy");
+    e
 }
 
 #[test]
@@ -41,7 +44,7 @@ fn cost_lines_are_priced_as_quantity_times_rate_keeping_label_and_detail() {
         labor_hours: 0.0,
     };
     let e = price(&project, &pricing(flat(8.5)));
-    assert_eq!(e.rows.len(), 2);
+    assert_eq!(labels(&e), ["Canvas", "Paint", "Labor"]);
     assert_eq!(e.rows[0].label, "Canvas");
     assert_eq!(e.rows[0].detail, "2 sheets");
     close(e.rows[0].cost, 300.0);
@@ -58,7 +61,7 @@ fn flat_mode_gives_one_full_precision_energy_row() {
     close(e.rows[0].cost, 5.7375);
 }
 
-fn slab_units(kwh: f64, electricity: ElectricitySettings) -> Vec<f64> {
+fn slab_units(kwh: f64, electricity: ElectricityPricing) -> Vec<f64> {
     energy_only(kwh, electricity).rows.iter().map(|r| r.cost / rate_of(&r.detail)).collect()
 }
 
@@ -92,7 +95,7 @@ fn slab_boundaries() {
 
 #[test]
 fn single_open_ended_slab_bills_everything() {
-    let one = ElectricitySettings {
+    let one = ElectricityPricing {
         mode: ElectricityMode::Slabs,
         flat_rate_per_kwh: 0.0,
         slabs: vec![Slab { min_units: 0.0, max_units: None, rate: 7.0 }],
@@ -102,12 +105,25 @@ fn single_open_ended_slab_bills_everything() {
     close(e.rows[0].cost, 8638.0);
 }
 
+fn labels(e: &Estimate) -> Vec<&str> {
+    e.rows.iter().map(|r| r.label.as_str()).collect()
+}
+
 #[test]
 fn no_kwh_means_no_energy_row() {
     let none = Project { cost_lines: vec![], kwh: None, labor_hours: 0.0 };
-    assert!(price(&none, &pricing(flat(8.5))).rows.is_empty());
+    assert_eq!(labels(&price(&none, &pricing(flat(8.5)))), ["Labor"]);
     assert!(energy_only(0.0, flat(8.5)).rows.is_empty());
     assert!(energy_only(0.0, msedcl()).rows.is_empty());
+}
+
+#[test]
+fn zero_labor_hours_still_emit_a_zero_cost_labor_row() {
+    let p = Project { cost_lines: vec![], kwh: None, labor_hours: 0.0 };
+    let e = price(&p, &pricing(flat(8.5)));
+    assert_eq!(e.rows.len(), 1);
+    assert_eq!(e.rows[0].label, "Labor");
+    assert_eq!(e.rows[0].cost, 0.0);
 }
 
 fn reference_project() -> Project {
