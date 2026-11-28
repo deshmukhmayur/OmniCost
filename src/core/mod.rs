@@ -1,5 +1,6 @@
 pub mod finance;
 pub mod types;
+pub mod engine;
 
 pub use finance::*;
 pub use types::CostBreakdown;

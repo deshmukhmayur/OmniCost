@@ -1,4 +1,3 @@
-use crate::config::Slab;
 use crate::core::finance::{
     energy_cost_flat, final_price, gst_amount, margin_amount, material_cost, walk_slabs,
     TierResult,
@@ -6,18 +5,9 @@ use crate::core::finance::{
 use crate::core::types::CostBreakdown;
 use crate::core::CalculationModule;
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum ElectricityMode {
-    Flat,
-    Slabs,
-}
-
-#[derive(Debug, Clone)]
-pub struct ElectricitySettings {
-    pub mode: ElectricityMode,
-    pub flat_rate_per_kwh: f64,
-    pub slabs: Vec<Slab>,
-}
+// Electricity settings now live in the cost engine; re-exported so existing
+// callers keep compiling during the expand step.
+pub use crate::core::engine::{ElectricityMode, ElectricitySettings};
 
 /// Fully-resolved inputs for a 3D print job. All values are concrete;
 /// resolution (profile lookup, flag override, config default) happens before
