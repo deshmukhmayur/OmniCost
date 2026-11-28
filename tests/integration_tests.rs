@@ -112,3 +112,36 @@ fn config_set_electricity_persists() {
     assert!(saved.contains("\"mode\": \"slabs\""));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn rows_print_material_wear_energy_labor_in_order() {
+    let dir = temp_dir("roworder");
+    let (code, stdout, stderr) = run(&dir, CALC_ARGS);
+    assert_eq!(code, 0, "stderr: {}", stderr);
+    let pos = |label: &str| {
+        stdout
+            .lines()
+            .position(|l| l.starts_with(label))
+            .unwrap_or_else(|| panic!("no {} row in:\n{}", label, stdout))
+    };
+    assert!(pos("Material") < pos("Wear"));
+    assert!(pos("Wear") < pos("Energy"));
+    assert!(pos("Energy") < pos("Labor"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn zero_cost_rows_are_hidden() {
+    let dir = temp_dir("zerorows");
+    let (code, stdout, stderr) = run(
+        &dir,
+        &["calculate", "3d-print", "--weight-grams", "85", "--time-hours", "4.5",
+          "--spool-cost", "1200", "--power-watts", "150"],
+    );
+    assert_eq!(code, 0, "stderr: {}", stderr);
+    assert!(stdout.lines().any(|l| l.starts_with("Material")));
+    assert!(stdout.lines().any(|l| l.starts_with("Energy")));
+    assert!(!stdout.lines().any(|l| l.starts_with("Wear")), "stdout:\n{}", stdout);
+    assert!(!stdout.lines().any(|l| l.starts_with("Labor")), "stdout:\n{}", stdout);
+    std::fs::remove_dir_all(&dir).ok();
+}

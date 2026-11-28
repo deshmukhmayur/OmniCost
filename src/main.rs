@@ -5,9 +5,9 @@ use omnicost::config::{
     self, Config, ElectricityConfig, PrinterProfile, MaterialProfile, Slab,
 };
 use omnicost::core::finance::format_inr;
-use omnicost::core::CalculationModule;
+use omnicost::core::engine::{self, ElectricityMode, ElectricitySettings, Estimate, Pricing};
 use omnicost::errors::OmniError;
-use omnicost::modules::print_3d::{ElectricityMode, ElectricitySettings, Print3dInputs};
+use omnicost::modules::print_3d::PrintFacts;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -156,13 +156,13 @@ fn cmd_calculate_print3d(args: Print3dArgs) -> Result<()> {
     }
 
     let (cfg, _path) = load_config(args.config.as_ref())?;
-    let inputs = resolve_print3d(&cfg, &args)?;
-    let breakdown = inputs.calculate();
-    render_print3d(&cfg, &breakdown, inputs.electricity.mode == ElectricityMode::Slabs);
+    let (facts, pricing) = resolve_print3d(&cfg, &args)?;
+    let estimate = engine::price(&facts.to_project(), &pricing);
+    render_print3d(&cfg, &estimate, pricing.electricity.mode == ElectricityMode::Slabs);
     Ok(())
 }
 
-fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<Print3dInputs, OmniError> {
+fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<(PrintFacts, Pricing), OmniError> {
     let weight_grams = args
         .weight_grams
         .ok_or_else(|| OmniError::MissingInput("--weight-grams is required".into()))?;
@@ -243,13 +243,15 @@ fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<Print3dInputs, Om
         }
     };
 
-    Ok(Print3dInputs {
+    let facts = PrintFacts {
         weight_grams,
         duration_hours,
         power_watts,
         spool_cost_per_kg,
         wear_cost_per_hour,
         labor_hours,
+    };
+    let pricing = Pricing {
         labor_rate,
         margin_percent,
         gst_enabled,
@@ -259,28 +261,18 @@ fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<Print3dInputs, Om
             flat_rate_per_kwh: cfg.electricity.flat_rate_per_kwh,
             slabs: cfg.electricity.msedcl_slabs.clone(),
         },
-    })
+    };
+    Ok((facts, pricing))
 }
 
-fn render_print3d(cfg: &Config, b: &omnicost::core::types::CostBreakdown, slab_mode: bool) {
+fn render_print3d(cfg: &Config, b: &Estimate, slab_mode: bool) {
     let sym = &cfg.symbol;
     println!(" OmniCost — 3D Print Estimate\n");
     println!("{:<14}{:<30}{:>12}", "Component", "Detail", "Cost");
     println!("{}", "─".repeat(56));
-    println!(
-        "{:<14}{:<30}{:>12}",
-        "Material",
-        b.material_detail,
-        format_inr(b.material_cost, sym)
-    );
-    for (detail, cost) in &b.energy_lines {
-        println!("{:<14}{:<30}{:>12}", "Energy", detail, format_inr(*cost, sym));
-    }
-    if b.wear_cost > 0.0 {
-        println!("{:<14}{:<30}{:>12}", "Wear", b.wear_detail, format_inr(b.wear_cost, sym));
-    }
-    if b.labor_cost > 0.0 {
-        println!("{:<14}{:<30}{:>12}", "Labor", b.labor_detail, format_inr(b.labor_cost, sym));
+    // Hide rows that cost ₹0 (as displayed).
+    for row in b.rows.iter().filter(|r| format_inr(r.cost, sym) != format_inr(0.0, sym)) {
+        println!("{:<14}{:<30}{:>12}", row.label, row.detail, format_inr(row.cost, sym));
     }
     println!("{}", "─".repeat(56));
     println!("{:<44}{:>12}", "Base cost", format_inr(b.base_cost, sym));
@@ -396,22 +388,25 @@ mod tests {
         let mut a = args(Some(85.0), Some(4.5));
         a.printer = Some("Ender-3 V2".into());
         a.material = Some("Generic PLA".into());
-        let inputs = resolve_print3d(&cfg, &a).unwrap();
-        assert_eq!(inputs.power_watts, 120.0);
-        assert_eq!(inputs.spool_cost_per_kg, 1000.0);
-        assert_eq!(inputs.wear_cost_per_hour, 5.0);
-        assert_eq!(inputs.labor_rate, 200.0);
-        assert!(inputs.gst_enabled);
+        let (facts, pricing) = resolve_print3d(&cfg, &a).unwrap();
+        assert_eq!(facts.power_watts, 120.0);
+        assert_eq!(facts.spool_cost_per_kg, 1000.0);
+        assert_eq!(facts.wear_cost_per_hour, 5.0);
+        assert_eq!(pricing.labor_rate, 200.0);
+        assert_eq!(pricing.margin_percent, cfg.margin.default_percent);
+        assert!(pricing.gst_enabled);
 
         a.power_watts = Some(300.0);
         a.spool_cost = Some(1500.0);
         a.no_gst = true;
         a.labor_rate = Some(350.0);
-        let inputs = resolve_print3d(&cfg, &a).unwrap();
-        assert_eq!(inputs.power_watts, 300.0);
-        assert_eq!(inputs.spool_cost_per_kg, 1500.0);
-        assert!(!inputs.gst_enabled);
-        assert_eq!(inputs.labor_rate, 350.0);
+        a.margin_percent = Some(35.0);
+        let (facts, pricing) = resolve_print3d(&cfg, &a).unwrap();
+        assert_eq!(facts.power_watts, 300.0);
+        assert_eq!(facts.spool_cost_per_kg, 1500.0);
+        assert!(!pricing.gst_enabled);
+        assert_eq!(pricing.labor_rate, 350.0);
+        assert_eq!(pricing.margin_percent, 35.0);
     }
 
     #[test]
@@ -420,8 +415,8 @@ mod tests {
         let mut a = args(Some(85.0), Some(4.5));
         a.power_watts = Some(150.0);
         a.spool_cost = Some(1200.0);
-        let inputs = resolve_print3d(&cfg, &a).unwrap();
-        assert_eq!(inputs.wear_cost_per_hour, 0.0);
+        let (facts, _) = resolve_print3d(&cfg, &a).unwrap();
+        assert_eq!(facts.wear_cost_per_hour, 0.0);
     }
 
     #[test]
@@ -447,8 +442,8 @@ mod tests {
         a.labor_hours = Some(0.5);
         a.labor_rate = Some(200.0);
         a.margin_percent = Some(20.0);
-        let inputs = resolve_print3d(&cfg, &a).unwrap();
-        let b = inputs.calculate();
+        let (facts, pricing) = resolve_print3d(&cfg, &a).unwrap();
+        let b = engine::price(&facts.to_project(), &pricing);
         assert!((b.base_cost - 230.2375).abs() < 1e-9);
         assert!((b.margin_amount - 46.0475).abs() < 1e-9);
         assert!((b.gst_amount - 49.73130).abs() < 1e-6);

@@ -29,14 +29,6 @@ fn group_indian(digits: &str) -> String {
     format!("{},{}", groups.join(","), last3)
 }
 
-pub fn material_cost(weight_grams: f64, cost_per_kg: f64) -> f64 {
-    (weight_grams / 1000.0) * cost_per_kg
-}
-
-pub fn energy_cost_flat(kwh: f64, rate_per_kwh: f64) -> f64 {
-    kwh * rate_per_kwh
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct TierResult {
     pub units: f64,
@@ -78,25 +70,6 @@ pub fn walk_slabs(kwh: f64, slabs: &[Slab]) -> Vec<TierResult> {
     out
 }
 
-pub fn margin_amount(base_cost: f64, margin_percent: f64) -> f64 {
-    base_cost * (margin_percent / 100.0)
-}
-
-pub fn gst_amount(taxable: f64, gst_rate_percent: f64) -> f64 {
-    taxable * (gst_rate_percent / 100.0)
-}
-
-/// Corrected spec formula: margin applies to base, then GST on the margined amount.
-/// `Final = Base * (1 + margin/100) * (1 + gst/100)`
-pub fn final_price(base_cost: f64, margin_percent: f64, gst_rate_percent: f64, gst_enabled: bool) -> f64 {
-    let after_margin = base_cost * (1.0 + margin_percent / 100.0);
-    if gst_enabled {
-        after_margin * (1.0 + gst_rate_percent / 100.0)
-    } else {
-        after_margin
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,16 +81,5 @@ mod tests {
         assert_eq!(format_inr(1250.5, "₹"), "₹1,250.50");
         assert_eq!(format_inr(102.0, "₹"), "₹102.00");
         assert_eq!(format_inr(12345678.9, "₹"), "₹1,23,45,678.90");
-    }
-
-    #[test]
-    fn material_cost_grams_to_kg() {
-        assert!((material_cost(85.0, 1200.0) - 102.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn flat_energy_full_precision() {
-        let kwh = 150.0 / 1000.0 * 4.5;
-        assert!((energy_cost_flat(kwh, 8.5) - 5.7375).abs() < 1e-9);
     }
 }
