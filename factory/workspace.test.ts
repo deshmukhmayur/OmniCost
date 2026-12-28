@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { factoryPaths, issueNumbers, writeWorkspace } from "./workspace.ts";
+import { protectedPaths, issueNumbers, writeWorkspace } from "./workspace.ts";
 
 test("a PR cannot hide a change by making the file look binary or renaming it", () => {
   const root = mkdtempSync(join(tmpdir(), "factory-workspace-"));
@@ -36,7 +36,7 @@ test("other mentions of a number are not links", () => {
   assert.deepEqual(issueNumbers("See #3. Discloses #4. Closes nothing, #6"), []);
 });
 
-test("workflow and factory files are picked out of a diff", () => {
-  const mine = [".github/workflows/ci.yml", ".github/actionlint.yaml", "factory/settings.ts"];
-  assert.deepEqual(factoryPaths([...mine, "src/factory/a.rs", "factory.md", "README.md"]), mine);
+test("files that limit the factory or shape its reviews are picked out of a diff", () => {
+  const mine = [".github/workflows/ci.yml", ".github/actionlint.yaml", "factory/settings.ts", "AGENTS.md", "CLAUDE.md", "intent.md", "GLOSSARY.md", "scripts/gate.sh"];
+  assert.deepEqual(protectedPaths([...mine, "src/factory/a.rs", "factory.md", "README.md", "docs/intent.md"]), mine);
 });

@@ -25,9 +25,17 @@ export function issueNumbers(body: string): number[] {
   );
 }
 
-/** The workflow and factory files among `paths`. */
-export const factoryPaths = (paths: readonly string[]): string[] =>
-  paths.filter((path) => path.startsWith(".github/") || path.startsWith("factory/"));
+const JUDGING_FILES = new Set(["agents.md", "claude.md", "intent.md", "glossary.md", "scripts/gate.sh"]);
+
+/**
+ * The files among `paths` that set the factory's limits or shape how it judges
+ * code. Rework may not change them, and a review asks a human to read them.
+ */
+export const protectedPaths = (paths: readonly string[]): string[] =>
+  paths.filter((path) => {
+    const name = path.toLowerCase();
+    return name.startsWith(".github/") || name.startsWith("factory/") || JUDGING_FILES.has(name);
+  });
 
 /**
  * Lays out what the agent reads. Everything from the PR goes in as files, so
@@ -58,7 +66,7 @@ export function writeWorkspace(repoDir: string, dir: string, material: ReviewMat
   git(
     dir,
     ...["-c", "user.name=factory", "-c", "user.email=factory@localhost"],
-    ...["commit", "--quiet", "--allow-empty", "--message", "Review workspace"],
+    ...["commit", "--quiet", "--allow-empty", "--message", "Workspace"],
   );
   // Without renames, a file moved out of a directory counts as a change there.
   const changed = git(repoDir, "diff", "--name-only", "-z", "--no-renames", mergeBase, headSha);

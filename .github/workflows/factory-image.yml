@@ -1,12 +1,13 @@
 name: Factory image
 
-# Builds the agent image and runs the review path against a scripted model
-# API. This runs the PR's own code, so it must never be given a secret.
+# Builds the agent image and runs the review and rework paths against a
+# scripted model API. This runs the PR's own code, so it must never be given a secret.
 on:
   pull_request:
     paths:
       - factory/**
       - rust-toolchain.toml
+      - scripts/gate.sh
       - .github/workflows/factory-image.yml
 
 permissions:

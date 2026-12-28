@@ -10,7 +10,7 @@ The product brief lives in `intent.md`. Read it before designing anything user-f
 - **Zero heavy dependencies**: `clap` for CLI parsing, `serde`/`serde_json` for config. Anything beyond that needs justification.
 - **Strict offline**: no network calls, ever. No crates that pull in HTTP clients.
 - **Regional defaults**: INR (₹) formatting, GST calculations, and MSEDCL electricity slab tiers must be explicit and user-configurable, never hard-coded assumptions.
-- **The factory is separate**: `factory/` holds the agents that review PRs. It is not part of the product, so the dependency and offline rules above don't apply to it, and nothing in the crate may depend on it. See `factory/README.md`.
+- **The factory is separate**: `factory/` holds the agents that review and rework PRs. It is not part of the product, so the dependency and offline rules above don't apply to it, and nothing in the crate may depend on it. See `factory/README.md`.
 
 ## Environment notes
 

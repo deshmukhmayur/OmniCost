@@ -224,11 +224,13 @@ confirm "Is that the right repository?" || exit 1
 stage "Allow the review workflow's trigger"
 say "GitHub blocks pull_request_target in public repositories unless a policy"
 say "allows it. The review needs it, because it runs main's copy of the"
-say "workflow instead of the PR's. The policy covers one file only:"
+say "workflow instead of the PR's. The policy also lets a rework run start a"
+say "review (workflow_dispatch). It covers one file only:"
 say "$workflow"
 policies=$(gh api "repos/$repo/actions/policies" --jq '.policies[].name')
 if grep -Fxq "$policy" <<<"$policies"; then
-  note "The policy \"$policy\" already exists, so there is nothing to do."
+  note "The policy \"$policy\" already exists, so nothing was changed in it."
+  note "setup-factory-rework.sh adds workflow_dispatch if it is missing."
 elif confirm "Create the policy \"$policy\"?"; then
   gh api --method POST "repos/$repo/actions/policies" --input - >/dev/null <<JSON
 {
@@ -236,7 +238,7 @@ elif confirm "Create the policy \"$policy\"?"; then
   "enforcement": "active",
   "conditions": { "workflow_path": { "include": ["$workflow"], "exclude": [] } },
   "rules": [
-    { "type": "restrict_action_events", "parameters": { "allowed_events": ["pull_request_target"] } }
+    { "type": "restrict_action_events", "parameters": { "allowed_events": ["pull_request_target", "workflow_dispatch"] } }
   ]
 }
 JSON

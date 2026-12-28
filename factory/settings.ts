@@ -1,4 +1,8 @@
-/** Logins that may start a run, by opening a PR, marking it ready or labelling it. Everyone else starts nothing. */
+/**
+ * Logins whose PRs the factory works on, and who may start a run on one. Only
+ * its own workflows can do so too, by dispatch (next-action.ts). The factory's GitHub App is left out on
+ * purpose: it only pushes, and a push starts no factory run.
+ */
 export const trustedLogins: readonly string[] = ["deshmukhmayur"];
 
 export interface TaskSettings {
@@ -18,4 +22,18 @@ export const tasks = {
     maxTurns: 60,
     timeoutMinutes: 20,
   },
+  /** Both limits are for one try. */
+  rework: {
+    agent: "claude-code",
+    model: "claude-opus-5-6",
+    maxTurns: 60,
+    timeoutMinutes: 15,
+  },
 } satisfies Record<string, TaskSettings>;
+
+/** How rework uses the gate. The workflow job's time limit has to cover every try. */
+export const gate = {
+  /** How often the agent may try to get past it. */
+  tries: 3,
+  timeoutMinutes: 8,
+};
