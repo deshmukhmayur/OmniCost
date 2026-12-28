@@ -18,7 +18,7 @@ The product brief lives in `intent.md`. Read it before designing anything user-f
 
 ## Conventions
 
-- Run `./scripts/gate.sh` before calling work done. It is the same check CI runs: format, clippy with warnings denied, tests.
+- Run `./scripts/gate.sh` before calling work done. CI judges every PR with the same script.
 - INR amounts: format with the ₹ symbol and Indian digit grouping (1,00,000) in user-facing output; store raw values internally.
 - New cost components (a material, a slab, a tax rule) are added as data/config, not as new code paths in the cost engine.
 
