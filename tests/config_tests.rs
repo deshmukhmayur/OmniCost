@@ -45,6 +45,16 @@ fn non_inr_currency_rejected() {
 }
 
 #[test]
+fn negative_enclosure_watts_rejected() {
+    let mut cfg = default_config();
+    cfg.profiles.printers[0].enclosure_watts = Some(-100.0);
+    let err = validate(&cfg).unwrap_err();
+    assert!(matches!(err, omnicost::errors::OmniError::InvalidConfig(_)));
+    let msg = err.to_string();
+    assert!(msg.contains("profiles.printers[0].enclosure_watts"));
+}
+
+#[test]
 fn overlapping_slabs_rejected() {
     let slabs = vec![
         Slab {

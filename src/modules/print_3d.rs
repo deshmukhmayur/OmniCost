@@ -10,6 +10,8 @@ pub struct PrintFacts {
     pub weight_grams: f64,
     pub duration_hours: f64,
     pub power_watts: f64,
+    /// Enclosure heater draw, on for the whole print; 0 without one.
+    pub enclosure_watts: f64,
     pub spool_cost_per_kg: f64,
     pub wear_cost_per_hour: f64,
     pub labor_hours: f64,
@@ -17,6 +19,7 @@ pub struct PrintFacts {
 
 impl PrintFacts {
     pub fn to_project(&self) -> Project {
+        let total_watts = self.power_watts + self.enclosure_watts;
         Project {
             cost_lines: vec![
                 CostLine {
@@ -40,7 +43,7 @@ impl PrintFacts {
                     ),
                 },
             ],
-            kwh: Some(self.power_watts * self.duration_hours / 1000.0),
+            kwh: Some(total_watts * self.duration_hours / 1000.0),
             labor_hours: self.labor_hours,
         }
     }
