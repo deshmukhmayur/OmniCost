@@ -112,6 +112,22 @@ fn zero_time_exit_2() {
 }
 
 #[test]
+fn negative_enclosure_watts_error_names_the_field() {
+    let dir = temp_dir("negenclosure");
+    let mut cfg = omnicost::config::default_config();
+    cfg.profiles.printers[0].enclosure_watts = Some(-100.0);
+    omnicost::config::save(&cfg, &dir.join("config.json")).unwrap();
+    let (code, _, stderr) = run(&dir, CALC_ARGS);
+    assert_eq!(code, 2, "stderr: {}", stderr);
+    assert!(
+        stderr.contains("profiles.printers[0].enclosure_watts"),
+        "stderr: {}",
+        stderr
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn config_show_prints_resolved_config() {
     let dir = temp_dir("show");
     let (code, stdout, _) = run(&dir, &["config", "show"]);
