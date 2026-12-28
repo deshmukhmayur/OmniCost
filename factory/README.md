@@ -22,7 +22,7 @@ It allows the workflow's trigger in an Actions policy and stores `CLAUDE_CODE_OA
 
 ## Why a PR can't change its own review
 
-- **Everything the run executes is from `main`.** `pull_request_target` takes the workflow from the default branch, and the job checks out that branch: scripts, prompt, `Dockerfile`, `AGENTS.md` and glossary. Nothing from the PR is run, built or installed.
+- **Everything the run executes is from `main`.** `pull_request_target` takes the workflow from the default branch, and the job checks out that branch: scripts, prompt, `Dockerfile`, `AGENTS.md`, `intent.md` and glossary. Nothing from the PR is run, built or installed.
 - **The PR is data.** Its text, issues, diff and files are written as files for the agent to read, and never put in the prompt.
 - **The agent CLI gets no configuration from the PR.** `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`, ignore files and symlinks are left out of the files it sees (`snapshot.ts`), and Claude Code is told to load none of them (`agent.ts`). Changes to them are still in the diff.
 - **The agent can only read.** It has no shell, network or write tools, and reads outside its workspace are refused.

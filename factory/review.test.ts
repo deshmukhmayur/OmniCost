@@ -45,5 +45,9 @@ test("malformed agent output is rejected", () => {
   ]) {
     assert.throws(() => parseReview(bad), JSON.stringify(bad));
   }
-  assert.deepEqual(parseReview({ summary: "x", findings: [{ ...finding, file: null, line: null }] }).findings.length, 1);
+});
+
+test("a finding may have no file or line", () => {
+  const review = { summary: "x", findings: [{ ...finding, file: null, line: null }] };
+  assert.deepEqual(parseReview(review), review);
 });

@@ -82,6 +82,7 @@ export async function runReview(options: ReviewRun): Promise<Review> {
     prompt: fill(read("factory/prompts/review.md"), {
       TAG: tag,
       RULES: read("AGENTS.md"),
+      SCOPE: read("intent.md"),
       GLOSSARY: read("GLOSSARY.md"),
     }),
     output: Output.object({

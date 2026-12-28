@@ -1,12 +1,12 @@
 /** Step 1, with the GitHub token: decide, take the label, gather the PR. */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { contextFile, env, repoDir, workspaceDir } from "./files.ts";
-import type { Context } from "./files.ts";
+import { env, prRefFile, repoDir, workspaceDir } from "./files.ts";
+import type { PrRef } from "./files.ts";
 import { gh, ghJson } from "./github.ts";
 import { nextAction } from "./next-action.ts";
 import { trustedLogins } from "./settings.ts";
-import { writeWorkspace } from "./workspace.ts";
+import { issueNumbers, writeWorkspace } from "./workspace.ts";
 import type { Issue } from "./workspace.ts";
 
 const repo = env("GITHUB_REPOSITORY");
@@ -36,23 +36,26 @@ if (next.action === "none") {
     baseSha: pr.base.sha,
     headSha: pr.head.sha,
   });
-  const context: Context = { number: pr.number, headSha: pr.head.sha };
-  writeFileSync(contextFile, JSON.stringify(context));
+  const ref: PrRef = { number: pr.number, headSha: pr.head.sha };
+  writeFileSync(prRefFile, JSON.stringify(ref));
   appendFileSync(env("GITHUB_OUTPUT"), "review=true\n");
 }
 
-/** Issues the PR closes, and those its body mentions as `Refs #n`. */
+/** Issues linked on GitHub or in the description. */
 function linkedIssues(): Issue[] {
   const { closingIssuesReferences } = ghJson([
     ...["pr", "view", String(pr.number), "--repo", repo, "--json", "closingIssuesReferences"],
   ]);
-  const numbers = new Set<number>();
+  const numbers = new Set<number>(issueNumbers(pr.body ?? ""));
   for (const { number, repository } of closingIssuesReferences) {
     if (`${repository.owner.login}/${repository.name}` === repo) numbers.add(number);
   }
-  for (const [, number] of (pr.body ?? "").matchAll(/\bRefs #(\d+)/gi)) numbers.add(Number(number));
   return [...numbers].map((number) => {
-    const { title, body } = ghJson(["api", `repos/${repo}/issues/${number}`]);
-    return { number, title, body: body ?? "" };
+    try {
+      const { title, body } = ghJson(["api", `repos/${repo}/issues/${number}`]);
+      return { number, title, body: body ?? "" };
+    } catch {
+      return { number, title: "Unreadable issue", body: "This linked issue could not be read." };
+    }
   });
 }

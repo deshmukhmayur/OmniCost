@@ -30,7 +30,7 @@ test("a stranger's label starts nothing, even on the maintainer's PR", () => {
   assert.equal(nextAction({ ...labelled, labeller: "stranger" }, trusted).action, "none");
 });
 
-test("nobody is trusted by default", () => {
+test("an empty trust list trusts nobody", () => {
   assert.equal(nextAction(labelled, []).action, "none");
 });
 

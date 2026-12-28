@@ -17,6 +17,14 @@ export interface ReviewMaterial {
   readonly headSha: string;
 }
 
+/** The issues a PR description links with a closing keyword or `Refs`. */
+export function issueNumbers(body: string): number[] {
+  const links = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs):?((?:(?:,|\s|and)*#\d+)+)/gi;
+  return [...body.matchAll(links)].flatMap(([, list = ""]) =>
+    [...list.matchAll(/#(\d+)/g)].map(([, number]) => Number(number)),
+  );
+}
+
 /**
  * Lays out what the agent reads. Everything from the PR goes in as files, so
  * none of it reaches the prompt, and nothing at the top level is named by it.
@@ -33,7 +41,9 @@ export function writeWorkspace(repoDir: string, dir: string, material: ReviewMat
   }
 
   const mergeBase = git(repoDir, "merge-base", baseSha, headSha).trim();
-  const diff = git(repoDir, "diff", "--no-ext-diff", "--no-textconv", "--no-color", mergeBase, headSha);
+  // Show every changed line: without these, a NUL byte or a rename hides content.
+  const inFull = ["--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"];
+  const diff = git(repoDir, "diff", ...inFull, mergeBase, headSha);
   writeFileSync(join(dir, "changes.diff"), diff);
   const omitted = writeSnapshot(repoDir, headSha, join(dir, "pr"));
   writeFileSync(join(dir, "omitted.txt"), omitted.map((path) => `${path}\n`).join(""));
