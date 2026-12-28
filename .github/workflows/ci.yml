@@ -2,14 +2,21 @@ name: CI
 
 # `pull_request`, never `pull_request_target`: fork PRs run here with a
 # read-only token and no secrets.
+#
+# Branches need not be up to date before merging, so PRs that pass alone can
+# break `main` together. Pushes to `main` run every job again to catch that.
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
+# A new commit on a PR cancels that PR's outdated run. A push has no PR number,
+# so its run gets a group of its own and is never cancelled by a later merge.
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
