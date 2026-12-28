@@ -197,6 +197,109 @@ finish() {
 # the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
+SAVED_TTY=""   # the terminal's settings while input is hidden
+CHECK_DIR=""   # the empty home that claude gets during the check
+CHECK_PID=""
+PASTE=""       # what read_paste read
+LATE_INPUT=""  # what show_input threw away
+CHECK_ERROR="" # why check_token did not accept the token
+
+# hide_input stops the terminal from showing input, and hands it over at once
+# instead of line by line, so that a last line without a line break is seen too.
+hide_input() {
+  [[ -t 0 ]] || return 0
+  SAVED_TTY=$(stty -g)
+  stty -echo -icanon min 1 time 0
+}
+
+# show_input undoes that. Input nobody read yet may be the rest of a token, so
+# it is taken away from the next prompt and from the user's shell.
+show_input() {
+  local char
+  [[ -n "$SAVED_TTY" ]] || return 0
+  LATE_INPUT=""
+  while IFS= read -r -s -d '' -n 1 -t 1 char; do LATE_INPUT+="$char"; done
+  stty "$SAVED_TTY"
+  SAVED_TTY=""
+}
+
+clean_up() {
+  if [[ -n "$CHECK_PID" ]]; then kill -9 "$CHECK_PID" 2>/dev/null || true; fi
+  if [[ -n "$CHECK_DIR" ]]; then rm -rf "$CHECK_DIR"; fi
+  CHECK_PID="" CHECK_DIR=""
+  show_input
+}
+
+# read_paste reads into PASTE until Enter. The library's ask_secret stops at the
+# first line break, but one that more input follows within a second is part of
+# the paste.
+read_paste() {
+  local char=""
+  PASTE=""
+  while :; do
+    if [[ "$char" == $'\n' ]]; then
+      IFS= read -r -s -d '' -n 1 -t 1 char || break
+    else
+      IFS= read -r -s -d '' -n 1 char || break
+    fi
+    PASTE+="$char"
+  done
+}
+
+# is_plain TEXT fails if it has anything but printable ASCII in it.
+is_plain() {
+  local LC_ALL=C
+  [[ "$1" != *[^[:graph:]]* ]]
+}
+
+# ask_claude TOKEN sends one short prompt with that token and prints the result
+# as JSON. claude gets an empty home and none of the caller's other variables,
+# so there is no other login it could use. Run it in a subshell. The token must
+# not go through `env`, whose arguments other users can see.
+ask_claude() {
+  local name
+  for name in $(compgen -e); do
+    case "$name" in
+      PATH | LANG | LC_*) ;;
+      HTTP_PROXY | HTTPS_PROXY | ALL_PROXY | NO_PROXY | http_proxy | https_proxy | all_proxy | no_proxy) ;;
+      NODE_EXTRA_CA_CERTS | SSL_CERT_FILE | SSL_CERT_DIR) ;;
+      *) export -n "${name?}" ;;
+    esac
+  done
+  cd "$CHECK_DIR" || exit
+  export HOME="$CHECK_DIR" CLAUDE_CONFIG_DIR="$CHECK_DIR" TMPDIR="$CHECK_DIR"
+  export CLAUDE_CODE_OAUTH_TOKEN="$1"
+  export CLAUDE_CODE_MAX_RETRIES=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  exec claude -p "Reply with OK." --model haiku --max-turns 1 --tools "" \
+    --no-session-persistence --output-format json </dev/null 2>/dev/null
+}
+
+# check_token TOKEN returns 0 if Claude accepts it, 1 if Claude refuses it and 2
+# if that can't be told. `claude auth status` won't do: it accepts any text.
+check_token() {
+  local token="$1" seconds=60 answer="" status=0
+  local message='"result": ?"(([^"\\]|\\.)*)"'
+  if ! command -v claude >/dev/null 2>&1; then
+    CHECK_ERROR="the claude command is not installed here"
+    return 2
+  fi
+  CHECK_DIR=$(mktemp -d)
+  exec 3< <(ask_claude "$token")
+  CHECK_PID=$!
+  IFS= read -r -d '' -t "$seconds" -u 3 answer || status=$?
+  exec 3<&-
+  if (( status > 128 )); then
+    CHECK_ERROR="Claude did not answer within $seconds seconds"
+    return 2
+  fi
+  CHECK_ERROR="claude gave no answer this script understands"
+  if [[ "$answer" =~ $message ]]; then CHECK_ERROR="${BASH_REMATCH[1]//"$token"/***}"; fi
+  if [[ "$answer" =~ \"is_error\":\ ?false ]]; then return 0; fi
+  # Only these are about the token. A 403 can also mean the network or the plan.
+  if [[ "$answer" =~ \"api_error_status\":\ ?401 || "$CHECK_ERROR" == *"OAuth token revoked"* ]]; then return 1; fi
+  return 2
+}
+
 run_wizard() {
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -209,7 +312,7 @@ TOTAL_STAGES=5
 local workflow=".github/workflows/factory-review.yml"
 local secret="CLAUDE_CODE_OAUTH_TOKEN"
 local policy="Factory review"
-local repo policies stored
+local repo policies stored token result=0
 
 banner "Factory review setup"
 
@@ -283,14 +386,49 @@ pause "Press Enter once you have copied it"
 
 # ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Store the token in the environment"
-ask_secret CLAUDE_CODE_OAUTH_TOKEN "Paste the token (input is hidden):"
+trap clean_up EXIT
+hide_input
+printf '  %sPaste the token and press Enter (input is hidden):%s ' "$BOLD" "$RESET"
+read_paste
+printf '\n'
 # A token copied across a wrapped line picks up whitespace.
-CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN//[[:space:]]/}"
-if [[ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then
+token="${PASTE//[[:space:]]/}"
+if [[ -z "$token" ]]; then
   warn "Nothing was pasted, so the secret was not changed."
   exit 1
 fi
-if ! store_environment_secret "$repo" "$secret" "$CLAUDE_CODE_OAUTH_TOKEN"; then
+if ! is_plain "$token"; then
+  warn "That has a character in it that no token has. Nothing was stored."
+  say "Run this again and paste the token once more."
+  exit 1
+fi
+say "Read ${#token} characters. Asking Claude whether it accepts them, for a minute at most..."
+check_token "$token" || result=$?
+clean_up
+if (( result == 1 )); then
+  warn "Claude refuses this token: $CHECK_ERROR"
+  say "Nothing was stored, and a token stored earlier is unchanged."
+  say "Run this again and copy the whole token, or make a new one first with:"
+  say "claude setup-token"
+  exit 1
+elif (( result == 2 )); then
+  warn "The token could not be checked: $CHECK_ERROR"
+  say "That does not mean the token is bad."
+  if [[ "$LATE_INPUT" == *[![:space:]]* ]]; then
+    warn "More text arrived after it was read, so it may be cut off. Nothing was stored."
+    say "Run this again and paste the token once more."
+    exit 1
+  fi
+  say "If you store it anyway and it is bad, reviews fail until you replace it."
+  if ! confirm "Store it without the check?"; then
+    say "Nothing was stored, and a token stored earlier is unchanged."
+    say "Run this again once the check can work. The same token will do."
+    exit 1
+  fi
+else
+  say "Claude accepts it."
+fi
+if ! store_environment_secret "$repo" "$secret" "$token"; then
   warn "GitHub did not store the token. Run this again."
   exit 1
 fi
