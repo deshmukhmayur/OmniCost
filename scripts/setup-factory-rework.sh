@@ -211,15 +211,17 @@ app_jwt() {
 run_wizard() {
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=scripts/factory-environment.sh
+source scripts/factory-environment.sh
 # The key goes to GitHub only, never to a local file.
 ENV_FILE=/dev/null
-TOTAL_STAGES=7
+TOTAL_STAGES=8
 
 local workflow=".github/workflows/factory-review.yml"
 local policy="Factory review"
 local variable="FACTORY_APP_CLIENT_ID" secret="FACTORY_APP_PRIVATE_KEY"
 local wanted="contents:write metadata:read"
-local repo policy_id events jwt slug granted
+local repo policy_id events jwt slug granted current
 
 banner "Factory rework setup"
 
@@ -261,7 +263,23 @@ fi
 pause
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
+stage "Keep the secrets to runs on main"
+say "The App's key goes into a GitHub Actions environment that only accepts"
+say "runs on main. A workflow on another branch can't read it there."
+if ! protect_environment "$repo"; then
+  warn "The environment is not limited to main. Nothing was stored in it."
+  exit 1
+fi
+pause
+
+# ── 4 ─────────────────────────────────────────────────────────────────────
 stage "Create the GitHub App"
+# An App made earlier stays: only its key has to be new.
+current=$(gh variable list --repo "$repo" --json name,value --jq ".[] | select(.name == \"$variable\") | .value")
+if [[ -n "$current" ]] && confirm "Keep the App you have, with client ID $current?"; then
+  FACTORY_APP_CLIENT_ID="$current"
+else
+current=""
 say "Rework pushes as this App, because pushes made with a workflow's own"
 say "token start no CI. The form opens filled in. Check that it says:"
 step "GitHub App name: any free name, such as the suggested one"
@@ -272,9 +290,13 @@ step "Where can this GitHub App be installed: Only on this account"
 step "Then click Create GitHub App. If you made it before, skip this."
 open_url "https://github.com/settings/apps/new?name=${repo##*/}-factory&description=Pushes%20rework%20commits&url=https://github.com/$repo&public=false&webhook_active=false&contents=write&metadata=read"
 pause "Press Enter once the App exists"
+fi
 
-# ── 4 ─────────────────────────────────────────────────────────────────────
+# ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Copy its client ID"
+if [[ -n "$current" ]]; then
+  note "Nothing to copy: you kept $current."
+else
 open_url "https://github.com/settings/apps"
 say "Click Edit next to the App. Its page, under General → About, shows \"Client ID\"."
 say "It is not a secret, and it is not the App ID above it."
@@ -284,12 +306,17 @@ if [[ ! "$FACTORY_APP_CLIENT_ID" =~ ^[A-Za-z0-9._-]+$ ]]; then
   warn "That is not a client ID. Nothing was stored."
   exit 1
 fi
+fi
 
-# ── 5 ─────────────────────────────────────────────────────────────────────
+# ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Create its private key"
 open_url "https://github.com/settings/apps"
 step "Click Edit next to the App, then open Credentials → Key pairs."
 step "Click New key. A .pem file is downloaded."
+if has_repository_secret "$repo" "$secret"; then
+  note "Keep the App's old key for now. The repository secret still uses it, and"
+  note "./scripts/delete-old-factory-secrets.sh says when it can go."
+fi
 ask key_file "Path of the .pem file:"
 key_file="${key_file/#\~/$HOME}"
 if ! openssl pkey -in "$key_file" -noout 2>/dev/null; then
@@ -303,7 +330,7 @@ fi
 say "GitHub accepts the key: this is the App \"$slug\"."
 pause
 
-# ── 6 ─────────────────────────────────────────────────────────────────────
+# ── 7 ─────────────────────────────────────────────────────────────────────
 stage "Install it on this repository only"
 step "Choose \"Only select repositories\", then $repo, then Install."
 open_url "https://github.com/apps/$slug/installations/new"
@@ -323,19 +350,19 @@ fi
 say "Installed, with these permissions: $granted"
 pause
 
-# ── 7 ─────────────────────────────────────────────────────────────────────
+# ── 8 ─────────────────────────────────────────────────────────────────────
 # Last, because rework starts pushing as soon as both exist.
 stage "Store the client ID and the key"
-confirm "Store both in $repo? Rework is on from then." || exit 1
+say "The client ID becomes a repository variable. The key goes into the"
+say "environment \"$FACTORY_ENVIRONMENT\"."
+confirm "Store both? Rework is on from then." || exit 1
 set_var "$variable" "$FACTORY_APP_CLIENT_ID"
-set_secret "$secret" "$(cat "$key_file")"
-if (( ${#SKIPPED[@]} )); then
-  warn "Not everything was stored, so keep the key file and run this again:"
-  for s in "${SKIPPED[@]}"; do note "  - $s"; done
+if (( ${#SKIPPED[@]} )) || ! store_environment_secret "$repo" "$secret" "$(cat "$key_file")"; then
+  warn "Not everything was stored, so keep the key file and run this again."
   exit 1
 fi
 say "GitHub has the key now, so delete the file: $key_file"
-note "To turn rework off again: gh secret delete $secret"
+note "To turn rework off again: gh secret delete $secret --env $FACTORY_ENVIRONMENT"
 pause "Press Enter to finish"
 
 finish

@@ -200,14 +200,16 @@ finish() {
 run_wizard() {
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=scripts/factory-environment.sh
+source scripts/factory-environment.sh
 # The token goes to GitHub only, never to a local file.
 ENV_FILE=/dev/null
-TOTAL_STAGES=4
+TOTAL_STAGES=5
 
 local workflow=".github/workflows/factory-review.yml"
 local secret="CLAUDE_CODE_OAUTH_TOKEN"
 local policy="Factory review"
-local repo policies secrets
+local repo policies stored
 
 banner "Factory review setup"
 
@@ -249,16 +251,29 @@ fi
 pause
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
+stage "Keep the secrets to runs on main"
+say "The token goes into a GitHub Actions environment that only accepts runs"
+say "on main. A workflow on another branch can't read it there."
+if ! protect_environment "$repo"; then
+  warn "The environment is not limited to main, so nothing was stored in it."
+  exit 1
+fi
+pause
+
+# ── 4 ─────────────────────────────────────────────────────────────────────
 stage "Create a Claude Code token"
-secrets=$(gh secret list --json name,updatedAt --jq '.[] | "\(.name) \(.updatedAt)"')
-if grep -q "^$secret " <<<"$secrets"; then
-  say "The secret already exists (name, last set):"
-  say "$(grep "^$secret " <<<"$secrets")"
+stored=$(environment_secret_date "$repo" "$secret")
+if [[ -n "$stored" ]]; then
+  say "The environment already has $secret, last set $stored."
   say "The token in it lasts one year from when it was created."
   if ! confirm "Replace it with a new token?"; then
     finish
     return
   fi
+elif has_repository_secret "$repo" "$secret"; then
+  say "The token is a repository secret now, which every branch can read."
+  say "GitHub never shows it again, so the environment needs a new one. Leave"
+  say "the old one alone: ./scripts/delete-old-factory-secrets.sh removes it."
 fi
 say "The token uses your Claude subscription, so it needs a paid plan."
 step "In a second terminal, run: claude setup-token"
@@ -266,8 +281,8 @@ step "Approve access in the browser window it opens."
 step "Copy the token it prints. It is shown once and saved nowhere."
 pause "Press Enter once you have copied it"
 
-# ── 4 ─────────────────────────────────────────────────────────────────────
-stage "Store the token as a repository secret"
+# ── 5 ─────────────────────────────────────────────────────────────────────
+stage "Store the token in the environment"
 ask_secret CLAUDE_CODE_OAUTH_TOKEN "Paste the token (input is hidden):"
 # A token copied across a wrapped line picks up whitespace.
 CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN//[[:space:]]/}"
@@ -275,7 +290,11 @@ if [[ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then
   warn "Nothing was pasted, so the secret was not changed."
   exit 1
 fi
-set_secret "$secret" "$CLAUDE_CODE_OAUTH_TOKEN"
+if ! store_environment_secret "$repo" "$secret" "$CLAUDE_CODE_OAUTH_TOKEN"; then
+  warn "GitHub did not store the token. Run this again."
+  exit 1
+fi
+say "Stored $secret in the environment \"$FACTORY_ENVIRONMENT\"."
 note "Set a reminder to run this again in a year, when the token expires."
 pause "Press Enter to finish"
 

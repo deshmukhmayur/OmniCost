@@ -21,6 +21,10 @@ jobs:
     concurrency:
       group: factory-pr-${{ inputs.pr }}
       queue: max
+    # Holds the secrets, and only lets in runs on `main`. See factory-review.yml.
+    environment:
+      name: factory
+      deployment: false
     runs-on: ubuntu-24.04
     # Covers every try in factory/settings.ts: 3 x (15 + 8) minutes, and setup.
     timeout-minutes: 80
