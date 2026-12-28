@@ -144,9 +144,8 @@ pub fn load(path: &Path) -> Result<(Config, PathBuf, bool), OmniError> {
     }
     let raw = std::fs::read_to_string(path)
         .map_err(|e| OmniError::Io(format!("{}: {}", path.display(), e)))?;
-    let config: Config = serde_json::from_str(&raw).map_err(|e| {
-        OmniError::InvalidConfig(format!("{} is not valid JSON: {}", path.display(), e))
-    })?;
+    let config: Config = serde_json::from_str(&raw)
+        .map_err(|e| OmniError::InvalidConfig(format!("{}: {}", path.display(), e)))?;
     validate(&config)?;
     Ok((config, path.to_path_buf(), false))
 }
