@@ -1,2 +1,5 @@
 /target
 /factory/node_modules
+
+# Local agent wiki, kept out of the public repo
+/wiki/

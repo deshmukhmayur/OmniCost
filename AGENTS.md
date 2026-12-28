@@ -36,3 +36,7 @@ Default five-label vocabulary: needs-triage, needs-info, ready-for-agent, ready-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Wiki
+
+Dated decisions and findings from past sessions live in `wiki/`, which is gitignored and exists only in the main checkout (the first path in `git worktree list`), not in worktrees or fresh clones. If it is there, read `wiki/index.md` before planning work that spans tickets or changes the repo's setup.
