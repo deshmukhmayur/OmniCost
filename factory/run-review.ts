@@ -1,4 +1,5 @@
 /** Step 2, with the agent's credential and no GitHub token: run the agent. */
+import "./safe-errors.ts";
 import { writeFileSync } from "node:fs";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { runReview } from "./agent.ts";
@@ -13,5 +14,6 @@ const review = await runReview({
   repoDir,
   workspaceDir,
   logFile: agentLogFile,
+  log: console.log,
 });
 writeFileSync(reviewFile, JSON.stringify(review));

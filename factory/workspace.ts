@@ -25,11 +25,16 @@ export function issueNumbers(body: string): number[] {
   );
 }
 
+/** The workflow and factory files among `paths`. */
+export const factoryPaths = (paths: readonly string[]): string[] =>
+  paths.filter((path) => path.startsWith(".github/") || path.startsWith("factory/"));
+
 /**
  * Lays out what the agent reads. Everything from the PR goes in as files, so
  * none of it reaches the prompt, and nothing at the top level is named by it.
+ * Returns the paths the PR changes.
  */
-export function writeWorkspace(repoDir: string, dir: string, material: ReviewMaterial): void {
+export function writeWorkspace(repoDir: string, dir: string, material: ReviewMaterial): string[] {
   const git = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   const { title, body, issues, baseSha, headSha } = material;
@@ -55,4 +60,7 @@ export function writeWorkspace(repoDir: string, dir: string, material: ReviewMat
     ...["-c", "user.name=factory", "-c", "user.email=factory@localhost"],
     ...["commit", "--quiet", "--allow-empty", "--message", "Review workspace"],
   );
+  // Without renames, a file moved out of a directory counts as a change there.
+  const changed = git(repoDir, "diff", "--name-only", "-z", "--no-renames", mergeBase, headSha);
+  return changed.split("\0").filter((path) => path !== "");
 }
