@@ -18,7 +18,7 @@ Existing calculators stop at filament weight. OmniCost models the costs that act
 
 - 🔌 **Plug-in cost modules** — shared financial engine, domain-specific inputs per medium (3D printing today; art/illustration tomorrow)
 - 🇮🇳 **Indian regional defaults** — INR with proper digit grouping (₹1,00,000.00), GST, MSEDCL slab tiers, all user-configurable
-- 📋 **Profiles** — save printers (power draw, wear rate) and materials (cost per kg) in config, reference by name
+- 📋 **Profiles** — save printers (power draw, wear rate, heated enclosure) and materials (cost per kg) in config, reference by name
 - 🧮 **Telescopic slab calculation** — job kWh split across tiers correctly, with an explicit caveat
 - 🔒 **Strictly offline** — no network calls, ever
 - ✅ **Full precision math** — `f64` throughout; rounding to paise only at display
@@ -79,7 +79,7 @@ FINAL PRICE                                      ₹326.02
 | `--labor-hours <h>` | Billable labor hours |
 | `--labor-rate <₹/h>` | Hourly labor rate (defaults to config) |
 | `--margin-percent <%>` | Profit margin (defaults to config) |
-| `--printer <name>` | Look up power draw and wear rate from a profile |
+| `--printer <name>` | Look up power draw, wear rate and heated enclosure from a profile |
 | `--material <name>` | Look up filament cost from a profile |
 | `--no-gst` | Skip GST for this estimate |
 | `--config <path>` | Use an alternate config file (overrides `OMNICOST_CONFIG`) |
@@ -118,7 +118,7 @@ Config lives at `~/.config/omnicost/config.json` (override with `OMNICOST_CONFIG
   "labor":   { "default_rate": 200.0 },
   "margin":  { "default_percent": 0.0 },
   "profiles": {
-    "printers":  [ { "name": "Ender-3 V2", "power_watts": 120.0, "wear_cost_per_hour": 5.0 } ],
+    "printers":  [ { "name": "Ender-3 V2", "power_watts": 120.0, "wear_cost_per_hour": 5.0, "enclosure": null } ],
     "materials": [ { "name": "Generic PLA", "cost_per_kg": 1000.0 } ]
   }
 }
@@ -127,6 +127,7 @@ Config lives at `~/.config/omnicost/config.json` (override with `OMNICOST_CONFIG
 Notes:
 
 - Slab tiers must be contiguous (`min_units` = previous `max_units` + 1), rates must be positive, and the top tier must be open-ended (`"max_units": null`). Invalid configs fail with a readable error naming the offending field.
+- For a printer with a heated enclosure, set its `enclosure` to e.g. `{ "heater_watts": 100.0, "heat_after_hours": 5.0 }`. The heater's kWh for every print hour past `heat_after_hours` (`0` heats the whole print) is added to the Energy rows at your electricity rates. `null`, the default, turns it off.
 - Only `INR` is supported in v1; other currencies error cleanly.
 
 ## Error handling

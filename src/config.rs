@@ -33,12 +33,23 @@ pub struct MarginConfig {
     pub default_percent: f64,
 }
 
+/// A printer's heated enclosure.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnclosureProfile {
+    pub heater_watts: f64,
+    /// Hours into a print before the heater runs; 0 heats the whole print.
+    pub heat_after_hours: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrinterProfile {
     pub name: String,
     pub power_watts: f64,
     #[serde(default)]
     pub wear_cost_per_hour: Option<f64>,
+    /// Absent or null means no heated enclosure.
+    #[serde(default)]
+    pub enclosure: Option<EnclosureProfile>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +118,7 @@ pub fn default_config() -> Config {
                 name: "Ender-3 V2".to_string(),
                 power_watts: 120.0,
                 wear_cost_per_hour: Some(5.0),
+                enclosure: None,
             }],
             materials: vec![MaterialProfile {
                 name: "Generic PLA".to_string(),
@@ -191,6 +203,28 @@ pub fn validate(config: &Config) -> Result<(), OmniError> {
     }
     validate_mode(&config.electricity.mode)?;
     validate_slabs(&config.electricity.msedcl_slabs)?;
+    validate_enclosures(&config.profiles.printers)?;
+    Ok(())
+}
+
+fn validate_enclosures(printers: &[PrinterProfile]) -> Result<(), OmniError> {
+    for (i, printer) in printers.iter().enumerate() {
+        let Some(enclosure) = &printer.enclosure else {
+            continue;
+        };
+        if enclosure.heater_watts < 0.0 {
+            return Err(OmniError::InvalidConfig(format!(
+                "profiles.printers[{}].enclosure.heater_watts must be >= 0, got {}",
+                i, enclosure.heater_watts
+            )));
+        }
+        if enclosure.heat_after_hours < 0.0 {
+            return Err(OmniError::InvalidConfig(format!(
+                "profiles.printers[{}].enclosure.heat_after_hours must be >= 0, got {}",
+                i, enclosure.heat_after_hours
+            )));
+        }
+    }
     Ok(())
 }
 

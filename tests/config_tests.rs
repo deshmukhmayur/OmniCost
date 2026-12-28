@@ -1,4 +1,6 @@
-use omnicost::config::{Slab, default_config, load, save, validate, validate_slabs};
+use omnicost::config::{
+    EnclosureProfile, PrinterProfile, Slab, default_config, load, save, validate, validate_slabs,
+};
 use std::fs;
 
 fn temp_path(name: &str) -> std::path::PathBuf {
@@ -88,6 +90,30 @@ fn overlapping_slabs_rejected() {
         rate: 5.5,
     }];
     assert!(validate_slabs(&closed).is_err());
+}
+
+#[test]
+fn negative_enclosure_values_rejected() {
+    let error_for = |heater_watts: f64, heat_after_hours: f64| {
+        let mut cfg = default_config();
+        cfg.profiles.printers[0].enclosure = Some(EnclosureProfile {
+            heater_watts,
+            heat_after_hours,
+        });
+        validate(&cfg).err().map(|e| e.to_string())
+    };
+    assert_eq!(error_for(100.0, 0.0), None);
+    let err = error_for(-1.0, 5.0).unwrap();
+    assert!(err.contains("enclosure.heater_watts"), "{err}");
+    let err = error_for(100.0, -1.0).unwrap();
+    assert!(err.contains("enclosure.heat_after_hours"), "{err}");
+}
+
+#[test]
+fn printer_profile_without_enclosure_still_loads() {
+    let raw = r#"{ "name": "Ender-3 V2", "power_watts": 120.0 }"#;
+    let printer: PrinterProfile = serde_json::from_str(raw).unwrap();
+    assert!(printer.enclosure.is_none());
 }
 
 #[test]

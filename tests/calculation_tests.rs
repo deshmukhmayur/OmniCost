@@ -1,3 +1,4 @@
+use omnicost::config::EnclosureProfile;
 use omnicost::core::engine::{ElectricityMode, ElectricityPricing, Pricing, price};
 use omnicost::core::finance::format_inr;
 use omnicost::modules::print_3d::PrintFacts;
@@ -14,6 +15,7 @@ fn reference_print() -> PrintFacts {
         spool_cost_per_kg: 1200.0,
         wear_cost_per_hour: 5.0,
         labor_hours: 0.5,
+        enclosure: None,
     }
 }
 
@@ -49,6 +51,48 @@ fn kwh_is_watts_times_hours_over_1000() {
     let e = price(&project, &reference_pricing());
     assert_eq!(e.rows[2].detail, "0.675 kWh @ ₹8.50/kWh");
     close(e.rows[2].cost, 5.7375);
+}
+
+fn print_with_enclosure(duration_hours: f64) -> PrintFacts {
+    PrintFacts {
+        duration_hours,
+        enclosure: Some(EnclosureProfile {
+            heater_watts: 100.0,
+            heat_after_hours: 5.0,
+        }),
+        ..reference_print()
+    }
+}
+
+#[test]
+fn long_print_without_enclosure_pays_only_for_the_printer() {
+    let long_print = PrintFacts {
+        duration_hours: 40.0,
+        ..reference_print()
+    };
+    let e = price(&long_print.to_project(), &reference_pricing());
+    let labels: Vec<&str> = e.rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["Material", "Wear", "Energy", "Labor"]);
+    close(e.rows[2].cost, 51.0);
+}
+
+#[test]
+fn enclosure_adds_its_own_kwh_at_the_makers_rate() {
+    // Printer 150 W x 40 h = 6 kWh; heater 100 W x 35 h = 3.5 kWh.
+    let project = print_with_enclosure(40.0).to_project();
+    close(project.kwh.unwrap(), 9.5);
+    let e = price(&project, &reference_pricing());
+    assert_eq!(e.rows[2].detail, "9.500 kWh @ ₹8.50/kWh");
+    close(e.rows[2].cost, 80.75);
+}
+
+#[test]
+fn enclosure_heats_only_the_hours_past_its_threshold() {
+    let kwh = |hours: f64| print_with_enclosure(hours).to_project().kwh.unwrap();
+    close(kwh(4.5), 0.675);
+    close(kwh(5.0), 0.75);
+    // 0.1 h more: 15 Wh for the printer and 10 Wh for the heater, no jump.
+    close(kwh(5.1), 0.775);
 }
 
 #[test]

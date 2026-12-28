@@ -1,5 +1,6 @@
 //! 3D-printing domain module: facts about a print, turned into a Project.
 
+use crate::config::EnclosureProfile;
 use crate::core::engine::{CostLine, Project};
 use crate::core::finance::format_inr;
 
@@ -13,9 +14,20 @@ pub struct PrintFacts {
     pub spool_cost_per_kg: f64,
     pub wear_cost_per_hour: f64,
     pub labor_hours: f64,
+    /// Absent means no heated enclosure.
+    pub enclosure: Option<EnclosureProfile>,
 }
 
 impl PrintFacts {
+    /// Energy used by the printer and, on long prints, its heated enclosure.
+    fn kwh(&self) -> f64 {
+        let enclosure_wh = match &self.enclosure {
+            Some(e) => e.heater_watts * (self.duration_hours - e.heat_after_hours).max(0.0),
+            None => 0.0,
+        };
+        (self.power_watts * self.duration_hours + enclosure_wh) / 1000.0
+    }
+
     pub fn to_project(&self) -> Project {
         Project {
             cost_lines: vec![
@@ -40,7 +52,7 @@ impl PrintFacts {
                     ),
                 },
             ],
-            kwh: Some(self.power_watts * self.duration_hours / 1000.0),
+            kwh: Some(self.kwh()),
             labor_hours: self.labor_hours,
         }
     }
