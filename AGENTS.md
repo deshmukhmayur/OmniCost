@@ -25,7 +25,7 @@ The product brief lives in `intent.md`. Read it before designing anything user-f
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues for this repo, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues for this repo, via the `gh` CLI. Implementation issues close only when their PR merges into `main` (`Closes #<n>` in the PR body), never by hand. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
