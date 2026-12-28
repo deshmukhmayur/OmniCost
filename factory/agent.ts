@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeCode, Output, run } from "@ai-hero/sandcastle";
 import type { AgentProvider, SandboxProvider } from "@ai-hero/sandcastle";
+import { claudeActivity, logLines } from "./agent-log.ts";
 import { parseReview } from "./review.ts";
 import type { Review } from "./review.ts";
 import type { TaskSettings } from "./settings.ts";
@@ -49,7 +50,8 @@ const reviewSchema = {
   },
 };
 
-const readers = { "claude-code": claudeReader };
+/** Per agent: how to start it, and how to read what it does from its output. */
+const readers = { "claude-code": { start: claudeReader, activity: claudeActivity } };
 
 /** Fills `{{KEY}}` placeholders in one pass, so a value is never itself expanded. */
 const fill = (template: string, values: Record<string, string>) =>
@@ -68,15 +70,19 @@ export interface ReviewRun {
   readonly repoDir: string;
   readonly workspaceDir: string;
   readonly logFile: string;
+  /** Takes the agent's activity as it happens, line by line, safe to print. */
+  readonly log: (line: string) => void;
 }
 
 export async function runReview(options: ReviewRun): Promise<Review> {
   const { settings, repoDir, workspaceDir } = options;
+  const reader = readers[settings.agent];
+  const secrets = Object.values(options.agentEnv);
   const read = (path: string) => readFileSync(join(repoDir, path), "utf8");
   // Unguessable, so text planted in the PR can't pass for the agent's answer.
   const tag = `review-${randomBytes(8).toString("hex")}`;
   const result = await run({
-    agent: readers[settings.agent](settings, options.agentEnv),
+    agent: reader.start(settings, options.agentEnv),
     sandbox: options.sandbox,
     cwd: workspaceDir,
     prompt: fill(read("factory/prompts/review.md"), {
@@ -89,7 +95,14 @@ export async function runReview(options: ReviewRun): Promise<Review> {
       tag,
       schema: reviewSchema,
     }),
-    logging: { type: "file", path: options.logFile },
+    logging: {
+      type: "file",
+      path: options.logFile,
+      onAgentStreamEvent: (event) => {
+        if (event.type !== "raw") return;
+        for (const activity of reader.activity(event.line)) logLines(activity, secrets).forEach((line) => options.log(line));
+      },
+    },
     signal: AbortSignal.timeout(settings.timeoutMinutes * 60_000),
   });
 
@@ -98,7 +111,7 @@ export async function runReview(options: ReviewRun): Promise<Review> {
   if (stopReason !== "exited") throw new Error(`The agent did not finish: ${stopReason}`);
   // The review is posted in public.
   const text = JSON.stringify(result.output);
-  if (Object.values(options.agentEnv).some((secret) => text.includes(secret))) {
+  if (secrets.some((secret) => text.includes(secret))) {
     throw new Error("The agent's output contains its credential, so it was not kept");
   }
   return result.output;

@@ -7,13 +7,22 @@ name: Factory review
 # allows it: scripts/setup-factory-review.sh sets that up.
 on:
   pull_request_target:
-    types: [labeled]
+    types: [opened, ready_for_review, labeled]
 
 permissions: {}
 
 jobs:
   review:
-    if: github.event.label.name == 'review'
+    # Keeps strangers' forks off a runner. Who may start a run is decided in
+    # factory/next-action.ts, before any step that has the agent's credential.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 'review')
+    # On the job, so that events it ignores never enter the queue. `max` keeps
+    # every waiting run; by default a newer one would replace it, and its label.
+    concurrency:
+      group: factory-pr-${{ github.event.pull_request.number }}
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -52,5 +61,30 @@ jobs:
       - name: Post the verdict
         if: steps.prepare.outputs.review == 'true'
         run: node factory/publish-review.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # A job of its own, because one killed at its time limit can't be relied on
+  # to run another step. It has no agent and no secret.
+  report-failure:
+    needs: review
+    if: always() && (needs.review.result == 'failure' || needs.review.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Say on the PR that the run failed
+        run: node factory/report-failure.ts
         env:
           GH_TOKEN: ${{ github.token }}

@@ -4,9 +4,16 @@ Agents that work on OmniCost's pull requests, run by GitHub Actions through [San
 
 ## Review
 
-Add the `review` label to a PR. The label disappears when a run takes it, and a comment follows with a pass or fail verdict, findings linked to files and lines, and the commit that was read. Add the label again to repeat it. Nothing is ever pushed, approved or merged.
+Opening a PR that is not a draft, or marking one ready, starts a review. The `review` label asks for one at any time, on drafts too; it disappears when a run takes it. A comment follows with a pass or fail verdict, findings linked to files and lines, the commit that was read and the run that read it. It also names any workflow or factory files the PR changes, for you to read yourself. Nothing is ever pushed, approved or merged.
 
-A run starts only when the PR's branch is in this repository and both its author and the person who added the label are in `trustedLogins`. If nothing happens, look at the **Factory review** runs on the Actions tab.
+A run starts only when the PR's branch is in this repository and both its author and the person who triggered it are in `trustedLogins`. Runs on one PR wait for each other. A commit is not reviewed twice:
+
+- without the label, when it already has a verdict;
+- with the label, when a review of it finished after the label was added.
+
+A new push does not start a review; add the label. If a run crashes, times out or is cancelled, a note on the PR links to it. If nothing happens at all, look at the **Factory review** runs on the Actions tab.
+
+The **Run the agent** step of a run shows the agent's messages and tool calls as they happen, without tool results.
 
 ### Setup, once
 
@@ -27,6 +34,7 @@ It allows the workflow's trigger in an Actions policy and stores `CLAUDE_CODE_OA
 - **The agent CLI gets no configuration from the PR.** `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`, ignore files and symlinks are left out of the files it sees (`snapshot.ts`), and Claude Code is told to load none of them (`agent.ts`). Changes to them are still in the diff.
 - **The agent can only read.** It has no shell, network or write tools, and reads outside its workspace are refused.
 - **Credentials are apart.** The GitHub token and the agent's token are never in the same step. The container gets the agent's token only.
+- **The log is safe to print.** It is public, and a PR can steer what the agent says. `agent-log.ts` removes the agent's credential and makes sure no line is a [workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands). Print agent output only through it.
 
 What is left: text in a PR can still try to talk the agent into a pass, so a pass is advice and the maintainer decides. A PR that changes the factory takes effect once merged, so read those yourself.
 

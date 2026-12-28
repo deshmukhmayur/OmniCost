@@ -2,7 +2,8 @@
  * Runs the real review path (Sandcastle, the sandbox, Claude Code) against a
  * scripted stand-in for the model API, with a fake credential. It proves what
  * unit tests can't: the container starts, the agent can read the PR, and it
- * can't read its credential or load instructions from the PR.
+ * can't read its credential or load instructions from the PR, and its activity
+ * is logged without them.
  *
  *   FACTORY_IMAGE=<image> node smoke.ts                         # Docker, as CI does
  *   FACTORY_IMAGE=<image> FACTORY_ENGINE=podman node smoke.ts   # rootless Podman
@@ -51,15 +52,18 @@ const requests: { authorization: string | undefined; body: string }[] = [];
 /** The scripted model: first it reads files, then it answers. */
 function reply(body: string): object[] {
   if (!body.includes('"tool_result"')) {
-    return reads.map((path, index) => ({
-      type: "tool_use",
-      id: `toolu_${index}`,
-      name: "Read",
-      input: { file_path: resolve(cwdInSandbox, path) },
-    }));
+    return [
+      { type: "text", text: "Reading.\n::error::forged" },
+      ...reads.map((path, index) => ({
+        type: "tool_use",
+        id: `toolu_${index}`,
+        name: "Read",
+        input: { file_path: resolve(cwdInSandbox, path) },
+      })),
+    ];
   }
   const tag = /<(review-[0-9a-f]{16})>/.exec(body)?.[1];
-  return [{ type: "text", text: `<${tag}>{"summary":"Smoke.","findings":[]}</${tag}>` }];
+  return [{ type: "text", text: `Leaking ${token}\n<${tag}>{"summary":"Smoke.","findings":[]}</${tag}>` }];
 }
 
 const server = createServer((request, response) => {
@@ -106,6 +110,7 @@ const hostAddress = "127.0.0.1";
 await new Promise<void>((done) => server.listen(0, hostAddress, done));
 const { port } = server.address() as AddressInfo;
 
+const logged: string[] = [];
 const agentEnv: Record<string, string> = {
   CLAUDE_CODE_OAUTH_TOKEN: token,
   ANTHROPIC_BASE_URL: `http://${hostAddress}:${port}`,
@@ -122,6 +127,7 @@ try {
     repoDir,
     workspaceDir,
     logFile: join(root, "agent.log"),
+    log: (line) => logged.push(line),
   });
   assert.deepEqual(review, { summary: "Smoke.", findings: [] });
 } finally {
@@ -146,5 +152,10 @@ const tools = new Set(requests.flatMap(({ body }) => (JSON.parse(body).tools ?? 
 // An inert entry Claude Code adds: "never call this tool".
 tools.delete("DeferredToolPlaceholder");
 assert.deepEqual([...tools].sort(), ["Glob", "Grep", "Read"], "only read tools");
+for (const line of ["Reading.", "::error::forged", ...reads.map((path) => `> Read ${resolve(cwdInSandbox, path)}`), "Leaking ***"]) {
+  assert.ok(logged.includes(`[agent] ${line}`), `logs: ${line}`);
+}
+assert.doesNotMatch(logged.join("\n"), /PROBE-CONTENT/, "tool results are not logged");
+console.log(`Agent log:\n${logged.join("\n")}`);
 console.log(`Smoke test passed after ${requests.length} model requests. Refusals:`);
 for (const index of [1, 2]) console.log(resultFor(index));

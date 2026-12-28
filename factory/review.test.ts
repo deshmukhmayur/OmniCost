@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseReview, renderComment } from "./review.ts";
+import { parseReview, renderComment, renderFailure, reviewedSha } from "./review.ts";
 
 const sha = "0123456789abcdef0123456789abcdef01234567";
-const target = { repo: "o/r", sha };
+const runUrl = "https://github.com/o/r/actions/runs/1/attempts/1";
+const target = { repo: "o/r", sha, runUrl, factoryPaths: [] };
 const finding = { file: "src/a.rs", line: 7, rule: "AGENTS.md: strict offline", problem: "Opens a socket." };
 
 test("no findings is a pass, with the verdict and SHA in the marker", () => {
@@ -28,7 +29,8 @@ test("agent text cannot forge a marker or notify anyone", () => {
 
 test("a comment stays under GitHub's size limit and says what was cut", () => {
   const findings = Array.from({ length: 200 }, () => ({ ...finding, problem: "x".repeat(5000) }));
-  const body = renderComment({ summary: "Many.", findings }, target);
+  const factoryPaths = Array.from({ length: 500 }, (_, i) => `factory/${i}${"y".repeat(4000)}`);
+  const body = renderComment({ summary: "x".repeat(5000), findings }, { ...target, factoryPaths });
   assert.ok(body.length < 65536);
   assert.match(body, /\d+ more findings/);
 });
@@ -50,4 +52,29 @@ test("malformed agent output is rejected", () => {
 test("a finding may have no file or line", () => {
   const review = { summary: "x", findings: [{ ...finding, file: null, line: null }] };
   assert.deepEqual(parseReview(review), review);
+});
+
+test("the verdict and the failure note link to the run that produced them", () => {
+  assert.ok(renderComment({ summary: "Fine.", findings: [] }, target).includes(`(${runUrl})`));
+  assert.ok(renderFailure(runUrl).includes(`(${runUrl})`));
+});
+
+test("changes to workflow or factory files are flagged by name, whatever the verdict", () => {
+  const review = { summary: "Fine.", findings: [] };
+  const body = renderComment(review, { ...target, factoryPaths: ["factory/a.ts", "factory/`@b\n.ts"] });
+  assert.match(body, /\[!WARNING\]\n> .*`factory\/a\.ts`.*b.*\.ts`/);
+  assert.doesNotMatch(body, /@b/);
+  assert.doesNotMatch(renderComment(review, target), /WARNING/);
+});
+
+test("a verdict comment names the commit it reviewed", () => {
+  assert.equal(reviewedSha(renderComment({ summary: "Fine.", findings: [] }, target)), sha);
+  assert.equal(reviewedSha(renderComment({ summary: "Bad.", findings: [finding] }, target)), sha);
+});
+
+test("a failure note, or a marker anywhere but the first line, is not a verdict", () => {
+  const marker = `<!-- factory:review {"verdict":"pass","sha":"${sha}"} -->`;
+  for (const body of ["", renderFailure(runUrl), `Hi\n${marker}`, `> ${marker}`, "<!-- factory:review {} -->", "<!-- factory:review {oops} -->"]) {
+    assert.equal(reviewedSha(body), null, body);
+  }
 });
