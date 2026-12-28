@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gate:
+  test-cli:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -32,7 +32,7 @@ jobs:
       - name: Run the gate
         run: ./scripts/gate.sh
 
-  factory:
+  test-agents:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -47,7 +47,7 @@ jobs:
       - run: npm run --prefix factory typecheck
       - run: npm test --prefix factory
 
-  actionlint:
+  lint-workflows:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:

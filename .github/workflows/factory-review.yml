@@ -20,7 +20,7 @@ on:
 permissions: {}
 
 jobs:
-  review:
+  review-pr:
     # Keeps strangers' forks off a runner. Who may start a run is decided in
     # factory/next-action.ts, before any step that has the agent's credential.
     if: >-
@@ -84,8 +84,8 @@ jobs:
   # A job of its own, because one killed at its time limit can't be relied on
   # to run another step. It has no agent and no secret.
   report-failure:
-    needs: review
-    if: always() && (needs.review.result == 'failure' || needs.review.result == 'cancelled')
+    needs: review-pr
+    if: always() && (needs.review-pr.result == 'failure' || needs.review-pr.result == 'cancelled')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
