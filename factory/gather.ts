@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { prRefFile, repoDir, workspaceDir } from "./files.ts";
 import type { PrRef } from "./files.ts";
-import { ghJson } from "./github.ts";
+import { closingIssues, ghJson } from "./github.ts";
 import { issueNumbers, protectedPaths, writeWorkspace } from "./workspace.ts";
 import type { Issue } from "./workspace.ts";
 
@@ -20,6 +20,7 @@ export function gatherPr(repo: string, pr: any): void {
     number: pr.number,
     headSha: pr.head.sha,
     headRef: pr.head.ref,
+    description: pr.body ?? "",
     protectedPaths: protectedPaths(changed),
   };
   writeFileSync(prRefFile, JSON.stringify(ref));
@@ -27,13 +28,8 @@ export function gatherPr(repo: string, pr: any): void {
 
 /** Issues linked on GitHub or in the description. */
 function linkedIssues(repo: string, pr: any): Issue[] {
-  const { closingIssuesReferences } = ghJson([
-    ...["pr", "view", String(pr.number), "--repo", repo, "--json", "closingIssuesReferences"],
-  ]);
   const numbers = new Set<number>(issueNumbers(pr.body ?? ""));
-  for (const { number, repository } of closingIssuesReferences) {
-    if (`${repository.owner.login}/${repository.name}` === repo) numbers.add(number);
-  }
+  for (const issue of closingIssues(repo, pr.number)) if (issue.repo === repo) numbers.add(issue.number);
   return [...numbers].map((number) => {
     try {
       const { title, body } = ghJson(["api", `repos/${repo}/issues/${number}`]);

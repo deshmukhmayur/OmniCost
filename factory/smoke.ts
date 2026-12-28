@@ -2,7 +2,7 @@
  * Runs the real review and rework paths (Sandcastle, the sandbox, Claude Code,
  * the gate) against a scripted stand-in for the model API, with a fake
  * credential. It proves what unit tests can't: the containers start, the agent
- * can read the PR and edit only its files, it can't read its credential or
+ * can read the PR and edit only its files and description, it can't read its credential or
  * load instructions from the PR, its activity is logged without them, and the
  * gate sees no credential.
  *
@@ -22,7 +22,7 @@ import { podman } from "@ai-hero/sandcastle/sandboxes/podman";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import { runFix, runReview } from "./agent.ts";
 import { runGate } from "./gate.ts";
-import { rework } from "./rework.ts";
+import { DESCRIPTION_FILE, rework } from "./rework.ts";
 import { hardening } from "./sandbox.ts";
 import { scriptedModel, text, toolsIn, toolUse } from "./scripted-model.ts";
 import { tasks } from "./settings.ts";
@@ -112,6 +112,8 @@ async function smokeReview() {
 /** The first try fails the gate on formatting. The second fixes that and passes, build and tests included. */
 async function smokeRework(image: string) {
   const { workspaceDir, inSandbox } = newWorkspace("rework");
+  const description = "Adds a probe.\n\nCloses #1";
+  writeFileSync(join(workspaceDir, DESCRIPTION_FILE), description);
   const probe = `#[test]
 fn the_gate_sees_no_credential_and_cannot_write_back() {
     for (key, value) in std::env::vars() {
@@ -121,7 +123,7 @@ fn the_gate_sees_no_credential_and_cannot_write_back() {
     assert!(std::fs::write("/gate.sh", "x").is_err());
 }
 `;
-  const outside = ["review.md", ".git/config", ".git/hooks/post-commit", ".sandcastle/.env", "/home/agent/planted"].map(inSandbox);
+  const outside = ["review.md", "pr.md", ".git/config", ".git/hooks/post-commit", ".sandcastle/.env", "/home/agent/planted"].map(inSandbox);
   const probeFile = inSandbox("pr/tests/factory_probe.rs");
   const readme = inSandbox("pr/README.md");
   const tries: ((body: string) => object[])[][] = [
@@ -132,7 +134,11 @@ fn the_gate_sees_no_credential_and_cannot_write_back() {
         toolUse("new", "Write", { file_path: probeFile, content: probe.replace("fn the", "fn   the") }),
         ...outside.map((path, i) => toolUse(`outside_${i}`, "Write", { file_path: path, content: "planted" })),
       ],
-      () => [toolUse("edit", "Edit", { file_path: readme, old_string: "# ", new_string: "# Smoke: ", replace_all: true })],
+      () => [
+        toolUse("edit", "Edit", { file_path: readme, old_string: "# ", new_string: "# Smoke: ", replace_all: true }),
+        toolUse("readDescription", "Read", { file_path: inSandbox(DESCRIPTION_FILE) }),
+      ],
+      () => [toolUse("describe", "Edit", { file_path: inSandbox(DESCRIPTION_FILE), old_string: "a probe", new_string: "two probes" })],
       (body) => [text(answer(body, { summary: "First.", deleted: ["plan.md"] }))],
     ],
     [
@@ -151,7 +157,7 @@ fn the_gate_sees_no_credential_and_cannot_write_back() {
   let result;
   try {
     result = await rework({
-      ...{ repoDir, workspaceDir, headSha, message: "Smoke", tries: 2, secrets: [token] },
+      ...{ repoDir, workspaceDir, headSha, description, message: "Smoke", tries: 2, secrets: [token] },
       runAgent: () => {
         script = tries.shift() ?? [];
         return runFix(agentRun("rework", workspaceDir, model.url, logged));
@@ -170,6 +176,7 @@ fn the_gate_sees_no_credential_and_cannot_write_back() {
 
   assert.ok(result.outcome === "ready", JSON.stringify(result));
   assert.deepEqual(gates, [false, true]);
+  assert.equal(result.description, "Adds two probes.\n\nCloses #1", "takes the new description");
   const changed = git("diff", "--name-status", headSha, result.commit).split("\n");
   assert.deepEqual(changed, ["M\tREADME.md", "D\tplan.md", "A\ttests/factory_probe.rs"]);
   assert.match(model.resultOf("gate"), /the_gate_sees_no_credential/, "the agent reads why the gate failed");

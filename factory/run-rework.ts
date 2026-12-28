@@ -17,10 +17,12 @@ const image = env("FACTORY_IMAGE");
 const agentEnv = { CLAUDE_CODE_OAUTH_TOKEN: env("CLAUDE_CODE_OAUTH_TOKEN") };
 const secrets = Object.values(agentEnv);
 
+const { headSha, description } = readPrRef();
 const result = await rework({
   repoDir,
   workspaceDir,
-  headSha: readPrRef().headSha,
+  headSha,
+  description,
   message: `Fix what the factory's review found\n\nRun: ${runUrl()}`,
   tries: gate.tries,
   secrets,
