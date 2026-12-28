@@ -44,7 +44,7 @@ To start a run by hand, use **Run workflow** on `main` in the Actions tab. It fo
 ./scripts/setup-factory-rework.sh   # rework, after reviews work
 ```
 
-The first allows the review workflow's triggers in an Actions policy and stores `CLAUDE_CODE_OAUTH_TOKEN`, a token for your Claude subscription that lasts a year. The second makes sure that policy lists `workflow_dispatch`, which is how rework asks for a review, then walks you through creating the GitHub App rework pushes with. It stores `FACTORY_APP_CLIENT_ID` (a repository variable) and `FACTORY_APP_PRIVATE_KEY`.
+The first allows the review workflow's triggers in an Actions policy and stores `CLAUDE_CODE_OAUTH_TOKEN`, a token for your Claude subscription that lasts a year. It has Claude accept the token first, with one short prompt, and stores nothing if Claude refuses it. If that can't be checked, it says why and asks. The second makes sure that policy lists `workflow_dispatch`, which is how rework asks for a review, then walks you through creating the GitHub App rework pushes with. It stores `FACTORY_APP_CLIENT_ID` (a repository variable) and `FACTORY_APP_PRIVATE_KEY`.
 
 Both secrets go into the GitHub Actions environment `factory`, which accepts runs on `main` only and has no reviewers. Each script creates it if needed, and corrects its rules if they differ. Only the review and rework jobs name it. `pull_request_target` runs [count as runs on `main`](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags), so PRs still start reviews.
 
