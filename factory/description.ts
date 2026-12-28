@@ -11,6 +11,8 @@ export interface PrDescription {
   readonly keepCopy: (comment: string) => string;
   /** Replaces the description and returns it as GitHub stored it. */
   readonly write: (text: string) => string;
+  /** Waits until `closes` has caught up with a `write`: GitHub updates it a moment later. */
+  readonly settle: () => Promise<void>;
 }
 
 export type DescriptionChange =
@@ -85,10 +87,10 @@ function closesStill(pr: PrDescription, issues: readonly string[]): boolean {
  * the new text breaks a rule. The old text is posted first, so a run that
  * breaks at any point has lost nothing.
  */
-export function rewriteDescription(
+export async function rewriteDescription(
   pr: PrDescription,
   { atStart, proposed }: { readonly atStart: string; readonly proposed: string },
-): DescriptionChange {
+): Promise<DescriptionChange> {
   if (pr.read() !== atStart) return keptTheirs;
   if (proposed.trim() === "") return kept("the agent's new text is empty.");
   if (proposed.length > MAX_LENGTH) return kept(`the agent's new text is longer than ${MAX_LENGTH} characters.`);
@@ -101,6 +103,7 @@ export function rewriteDescription(
   // GitHub has no "update only if unchanged", so this looks again right before.
   if (pr.read() !== atStart) return keptTheirs;
   const written = pr.write(proposed);
+  await pr.settle();
   if (closesStill(pr, closes)) return { rewritten: true, copyUrl };
   const now = pr.read();
   if (now !== written && now !== atStart) return keptTheirs;

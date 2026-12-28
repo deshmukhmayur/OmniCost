@@ -22,13 +22,15 @@ const proposed = end.outcome === "pushed" ? end.description : null;
 const change =
   proposed === null
     ? null
-    : rewriteDescription(
+    : await rewriteDescription(
         {
           read: () => fetchPr().body ?? "",
           closes: () => closingIssues(repo, number).map((issue) => `${issue.repo}#${issue.number}`).sort(),
           keepCopy: (body) => comment(repo, number, body).trim(),
           write: (body) =>
             ghJson(["api", "--method", "PATCH", `repos/${repo}/pulls/${number}`, "--input", "-"], JSON.stringify({ body })).body ?? "",
+          // It took up to 1.5 seconds when measured.
+          settle: () => setTimeout(10_000),
         },
         { atStart, proposed },
       );
