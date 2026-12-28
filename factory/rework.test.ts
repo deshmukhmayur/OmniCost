@@ -124,6 +124,7 @@ test("changes to files that limit the factory or steer an agent are refused, and
     "agents.md",
     "intent.md",
     "GLOSSARY.md",
+    "scripts/gate.sh",
     ".gitignore",
     "src/CLAUDE.md",
     ".claude/settings.json",

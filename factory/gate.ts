@@ -38,7 +38,7 @@ export async function runGate(options: {
   const env = Object.fromEntries(
     ["PATH", "HOME", "XDG_RUNTIME_DIR", "DOCKER_HOST"].flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : [])),
   );
-  // `main`'s script, so that an agent can't get past the gate by editing it.
+  // `main`'s script, so that the PR can't loosen it.
   const script = [
     "cp -R /src /tmp/pr",
     "rm -rf /tmp/pr/scripts/gate.sh",

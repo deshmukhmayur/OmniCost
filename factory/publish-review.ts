@@ -15,7 +15,7 @@ const finishedAt = new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const reviews = [...state.reviews, { sha: headSha, verdict: verdictOf(review), finishedAt }];
 const next = nextAction({ ...state, trigger: { type: "reviewed" }, reviews }, trustedLogins);
 
-comment(repo, number, renderComment(review, { repo, sha: headSha, runUrl: runUrl(), protectedPaths, next: next.action }));
+comment(repo, number, renderComment(review, { repo, sha: headSha, runUrl: runUrl(), protectedPaths, next }));
 if (next.action === "rework") dispatch(repo, "factory-rework.yml", number);
 else if (next.action === "hand-over") handOver(repo, number);
 else console.log(`::notice::Nothing follows this verdict: ${"reason" in next ? next.reason : next.action}.`);

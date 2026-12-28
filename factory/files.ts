@@ -4,7 +4,7 @@ import type { Review } from "./review.ts";
 import type { ReworkEnd } from "./rework-comment.ts";
 import type { ReworkResult } from "./rework.ts";
 
-/** The checkout this script runs from: always `main` in the factory's workflows. */
+/** The checkout this script runs from: `main` in the factory's workflows. */
 export const repoDir = resolve(import.meta.dirname, "..");
 
 /** Where the workflow's steps hand work to each other, outside the checkout. */
@@ -16,7 +16,7 @@ export const reworkFile = join(handoffDir, "rework.json");
 export const agentLogFile = join(handoffDir, "agent.log");
 /** The only directory the sandbox sees. */
 export const workspaceDir = join(handoffDir, "workspace");
-/** The only directory the gate's container sees. */
+/** The PR's files for the gate's container. */
 export const gateDir = join(handoffDir, "gate");
 
 /** The PR and the commit a run works on. */

@@ -4,9 +4,9 @@ Agents that work on OmniCost's pull requests, run by GitHub Actions through [San
 
 ## Review
 
-Opening a PR that is not a draft, or marking one ready, starts a review. The `review` label asks for one at any time, on drafts too; it disappears when a run takes it. A comment follows with a pass or fail verdict, findings linked to files and lines, the commit that was read and the run that read it. It also names any files the PR changes that run the factory or shape how it judges code, for you to read yourself: `.github/`, `factory/`, `AGENTS.md`, `CLAUDE.md`, `intent.md` and `GLOSSARY.md`. A review never pushes, and nothing in the factory approves or merges.
+Opening a PR that is not a draft, or marking one ready, starts a review. The `review` label asks for one at any time, on drafts too; it disappears when a run takes it. A comment follows with a pass or fail verdict, findings linked to files and lines, the commit that was read and the run that read it. It also names any files the PR changes that run the factory or shape how it judges code, for you to read yourself: `.github/`, `factory/`, `AGENTS.md`, `CLAUDE.md`, `intent.md`, `GLOSSARY.md` and `scripts/gate.sh`. A review never pushes, and nothing in the factory approves or merges.
 
-A run starts only when the PR's branch is in this repository and both its author and the person who triggered it are in `trustedLogins`. Runs on one PR wait for each other. A commit is not reviewed twice:
+A run starts only when the PR's branch is in this repository and its author is in `trustedLogins`, and it was triggered by someone on that list or dispatched by another factory run. Runs on one PR wait for each other. A commit is not reviewed twice:
 
 - without the label, when it already has a verdict;
 - with the label, when a review of it finished after the label was added.
@@ -19,7 +19,7 @@ The **Run the agent** step of a run shows the agent's messages and tool calls as
 
 A failed review starts a rework run. An agent edits the PR's files to fix the findings, the gate runs on the result, and only a commit that passes is pushed. CI runs on it, and the rework run asks for another review. A comment says what was done.
 
-The second failed review in a row adds `ready-for-human` and stops. Adding `review` starts the count again. Rework also stops, pushes nothing and adds `ready-for-human` when:
+The second failed review since you last added `review` adds `ready-for-human` and stops. Adding the label starts the count again. Rework also stops, pushes nothing and adds `ready-for-human` when:
 
 - the gate still fails after the last try;
 - the agent changed nothing, or changed one of the files listed above, an agent's configuration or an ignore file;
@@ -46,22 +46,22 @@ The policy covers `factory-review.yml` only: a new trigger there has to be added
 
 ## Why a PR can't take over a run
 
-- **Everything a run executes is from `main`.** `pull_request_target` takes the workflow from the default branch, runs dispatched from another branch do nothing, and the job checks out `main`: scripts, prompts, `Dockerfile`, `AGENTS.md`, `intent.md` and glossary. The one place the PR's code runs is the gate's container.
+- **Everything a run executes is from `main`.** `pull_request_target` takes the workflow from the default branch, and every job checks out `main`: scripts, prompts, `Dockerfile`, `AGENTS.md`, `intent.md` and glossary. A run dispatched from another branch is refused. The one place the PR's code runs is the gate's container.
 - **The PR is data.** Its text, issues, diff and files are written as files for the agent to read, and never put in the prompt.
 - **The agent CLI gets no configuration from the PR.** `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`, ignore files and symlinks are left out of the files it sees (`snapshot.ts`), and Claude Code is told to load none of them (`agent.ts`). Changes to them are still in the diff.
 - **The agent has no shell or network tools.** The review agent can only read. The rework agent can also edit, but only under `pr/`. Reads outside the workspace are refused.
 - **Credentials are apart.** The agent's token, the GitHub token, the App's key and the App's token are each in a step of their own. The agent's container gets the agent's token only.
-- **The gate's container holds nothing** (`gate.ts`). It gets no environment and no credential, and works on a copy of read-only files. All that comes back is its output and whether it passed. It runs `main`'s `scripts/gate.sh`, so editing that script doesn't get past it.
+- **The gate's container holds nothing** (`gate.ts`). It gets no environment and no credential, and works on a copy of read-only files. All that comes back is its output and whether it passed. It runs `main`'s `scripts/gate.sh`, so the PR can't loosen it.
 - **The commit comes from the agent's edits** (`rework.ts`), never from files the gate could write to. It is built from git objects, so the PR's attributes, filters, symlinks and hooks have no say, and it is exactly the tree the gate judged.
 - **Protected files are checked on the final diff**, by `main`'s code, before the gate and the push.
 - **The push can't overwrite anything** (`push.ts`). It is never forced, and fails if the branch is not exactly where rework started, even if it was wound back or deleted. The App's token lasts for that job, covers this repository only and can't change workflows.
 - **The log is safe to print.** It is public, and a PR can steer what the agent says. `agent-log.ts` removes the agent's credential and makes sure no line is a [workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands). Print agent output only through it. An error can quote the PR or the agent too, so every script imports `safe-errors.ts` first.
 
-What is left: text in a PR can still try to talk an agent into a pass or a bad edit, so a pass is advice, rework is a commit like any other, and the maintainer decides. The PR's code can also fake a passing gate in rework's container; CI then judges the commit again. A PR that changes the factory takes effect once merged, so read those yourself.
+What is left: anyone who can push a branch here can also push a workflow that reads the secrets, so write access means full trust. Text in a PR can still try to talk an agent into a pass or a bad edit, so a pass is advice, rework is a commit like any other, and the maintainer decides. The PR's code can also fake a passing gate in rework's container; CI then judges the commit again. A PR that changes the factory takes effect once merged, so read those yourself.
 
 ## The marker
 
-The first line of each verdict is `<!-- factory:review {"verdict":"fail","sha":"…"} -->`. Anyone can write such a comment, so trust it only when its author is `github-actions[bot]`. The loop cap counts these markers and nothing else, so a run that crashed or was skipped neither uses up a try nor starts another run.
+The first line of each verdict is `<!-- factory:review {"verdict":"fail","sha":"…"} -->`. Anyone can write such a comment, so trust it only when its author is `github-actions[bot]`. The loop cap counts only these markers, so a run that crashed or was skipped neither uses up a try nor starts another run.
 
 ## Working on it
 
@@ -73,4 +73,4 @@ node smoke.ts   # the review path against a scripted model API; needs `claude`, 
                 # With an image (see the file) it also runs rework and the gate.
 ```
 
-CI runs the first three on every PR. When the factory or toolchain changes, it also builds the image and runs the smoke test in Docker, without secrets.
+CI runs the first three on every PR. When the factory, toolchain or gate changes, it also builds the image and runs the smoke test in Docker, without secrets.

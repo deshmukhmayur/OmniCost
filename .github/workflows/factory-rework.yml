@@ -1,8 +1,8 @@
 name: Factory rework
 run-name: "Factory rework of #${{ inputs.pr }}"
 
-# A failed review dispatches this on `main`, so the workflow and everything the
-# job checks out come from there. The PR's code only ever runs inside the gate's
+# A failed review dispatches this on `main`, and the job checks out `main`. A run
+# dispatched from another branch is refused in factory/next-action.ts. The PR's code only ever runs inside the gate's
 # container (factory/gate.ts): never add a step that runs, builds or installs
 # from the PR.
 on:
@@ -35,6 +35,7 @@ jobs:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -96,6 +97,7 @@ jobs:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

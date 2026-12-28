@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GateResult } from "./gate.ts";
+import { isText } from "./review.ts";
 import { isShown, steersAgents, treeEntries } from "./snapshot.ts";
 import { protectedPaths } from "./workspace.ts";
 
@@ -15,7 +16,7 @@ export interface Fix {
 /** Checks the agent's JSON, throwing on anything that is not a `Fix`. */
 export function parseFix(value: unknown): Fix {
   const { summary, deleted } = (value ?? {}) as Record<string, unknown>;
-  if (typeof summary !== "string" || summary.trim() === "") throw new Error("summary must be text");
+  if (!isText(summary)) throw new Error("summary must be text");
   if (!Array.isArray(deleted) || !deleted.every((path) => typeof path === "string")) {
     throw new Error("deleted must be a list of paths");
   }

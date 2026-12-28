@@ -1,6 +1,6 @@
 /**
- * Logins whose PRs the factory works on, and who may start a run on one.
- * Everyone else starts nothing. The factory's GitHub App is left out on
+ * Logins whose PRs the factory works on, and who may start a run on one. Only
+ * its own workflows can do so too, by dispatch (next-action.ts). The factory's GitHub App is left out on
  * purpose: it only pushes, and a push starts no factory run.
  */
 export const trustedLogins: readonly string[] = ["deshmukhmayur"];

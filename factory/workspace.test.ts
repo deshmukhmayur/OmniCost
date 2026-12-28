@@ -37,6 +37,6 @@ test("other mentions of a number are not links", () => {
 });
 
 test("files that limit the factory or shape its reviews are picked out of a diff", () => {
-  const mine = [".github/workflows/ci.yml", ".github/actionlint.yaml", "factory/settings.ts", "AGENTS.md", "CLAUDE.md", "intent.md", "GLOSSARY.md"];
+  const mine = [".github/workflows/ci.yml", ".github/actionlint.yaml", "factory/settings.ts", "AGENTS.md", "CLAUDE.md", "intent.md", "GLOSSARY.md", "scripts/gate.sh"];
   assert.deepEqual(protectedPaths([...mine, "src/factory/a.rs", "factory.md", "README.md", "docs/intent.md"]), mine);
 });

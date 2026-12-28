@@ -16,7 +16,7 @@ export interface Review {
   readonly findings: readonly Finding[];
 }
 
-const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+export const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 function parseFinding(value: unknown): Finding {
   const { file, line, rule, problem } = (value ?? {}) as Record<string, unknown>;
@@ -61,15 +61,16 @@ export interface CommentContext {
   /** Changed files to flag for human reading. */
   readonly protectedPaths: readonly string[];
   /** What the factory does after this verdict. */
-  readonly next: NextAction["action"];
+  readonly next: NextAction;
 }
 
-/** What to expect after a verdict, where that isn't "nothing". */
-const nextSteps: Partial<Record<NextAction["action"], string>> = {
-  rework: "Next, the factory tries to fix these findings and asks for another review.",
-  "hand-over":
-    "The factory's tries are used up, so this PR is now `ready-for-human`. Add the `review` label to start over.",
-};
+/** What to expect after a failed review. */
+function nextStep(next: NextAction): string {
+  if (next.action === "rework") return "Next, the factory tries to fix these findings and asks for another review.";
+  const why = next.action === "hand-over" ? "the factory's tries are used up" : "reason" in next ? next.reason : next.action;
+  const label = next.action === "hand-over" ? " This PR is now `ready-for-human`." : "";
+  return `The factory stops here: ${why}.${label} Add the \`review\` label to start over.`;
+}
 
 /** Any finding is a fail. */
 export const verdictOf = (review: Review): PastReview["verdict"] => (review.findings.length === 0 ? "pass" : "fail");
@@ -94,7 +95,7 @@ export function renderComment(review: Review, { repo, sha, runUrl, protectedPath
     ...humanNote(protectedPaths),
     safe(review.summary),
     ...items,
-    ...(nextSteps[next] ? [nextSteps[next]] : []),
+    ...(verdict === "fail" ? [nextStep(next)] : []),
   ].join("\n\n").replace("\n\n", "\n");
 }
 

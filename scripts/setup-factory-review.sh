@@ -230,6 +230,7 @@ say "$workflow"
 policies=$(gh api "repos/$repo/actions/policies" --jq '.policies[].name')
 if grep -Fxq "$policy" <<<"$policies"; then
   note "The policy \"$policy\" already exists, so nothing was changed in it."
+  note "setup-factory-rework.sh adds workflow_dispatch if it is missing."
 elif confirm "Create the policy \"$policy\"?"; then
   gh api --method POST "repos/$repo/actions/policies" --input - >/dev/null <<JSON
 {

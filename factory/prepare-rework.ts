@@ -21,6 +21,7 @@ if (next.action !== "rework" || !review) {
   handOver(repo, pr.number);
 } else {
   gatherPr(repo, pr);
-  writeFileSync(join(workspaceDir, "review.md"), review.body);
+  // The comment breaks up mentions with an invisible character, which could end up in the code.
+  writeFileSync(join(workspaceDir, "review.md"), review.body.replaceAll("\u200b", ""));
   appendFileSync(env("GITHUB_OUTPUT"), "rework=true\n");
 }

@@ -16,7 +16,7 @@ For each finding, read the code it names and make the smallest change that resol
 
 You have no shell. After you finish, `scripts/gate.sh` runs in a separate place: `cargo fmt --check`, `cargo clippy` with every warning an error, and `cargo test`. Write code that is already formatted as `rustfmt` would, and that compiles. If `gate-output.txt` exists, read it first and fix what it reports. Never get past the gate by deleting or weakening a test or silencing a lint.
 
-Changes to `.github/`, `factory/`, `AGENTS.md`, `CLAUDE.md`, `intent.md`, `GLOSSARY.md` or anything listed in `omitted.txt` are refused, and all your work with them. If a finding needs one, leave it and say so.
+Changes to `.github/`, `factory/`, `AGENTS.md`, `CLAUDE.md`, `intent.md`, `GLOSSARY.md`, `scripts/gate.sh` or anything listed in `omitted.txt` are refused, and all your work with them. If a finding needs one, leave it and say so.
 
 You are done when every finding is resolved or explained. End with exactly one block in this form, and write its tag nowhere else:
 

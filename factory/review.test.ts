@@ -4,7 +4,7 @@ import { parseReview, renderComment, renderFailure, readVerdict } from "./review
 
 const sha = "0123456789abcdef0123456789abcdef01234567";
 const runUrl = "https://github.com/o/r/actions/runs/1/attempts/1";
-const target = { repo: "o/r", sha, runUrl, protectedPaths: [], next: "skip" } as const;
+const target = { repo: "o/r", sha, runUrl, protectedPaths: [], next: { action: "skip", reason: "the PR is closed" } } as const;
 const finding = { file: "src/a.rs", line: 7, rule: "AGENTS.md: strict offline", problem: "Opens a socket." };
 
 test("no findings is a pass, with the verdict and SHA in the marker", () => {
@@ -81,7 +81,8 @@ test("a failure note, or a marker anywhere but the first line, is not a verdict"
 
 test("a failed review says what happens next", () => {
   const review = { summary: "Bad.", findings: [finding] };
-  assert.match(renderComment(review, { ...target, next: "rework" }), /tries to fix/);
-  assert.match(renderComment(review, { ...target, next: "hand-over" }), /`ready-for-human`/);
-  assert.doesNotMatch(renderComment(review, target), /tries/);
+  assert.match(renderComment(review, { ...target, next: { action: "rework" } }), /tries to fix/);
+  assert.match(renderComment(review, { ...target, next: { action: "hand-over" } }), /`ready-for-human`/);
+  assert.match(renderComment(review, target), /stops here: the PR is closed\..*`review` label/);
+  assert.doesNotMatch(renderComment({ ...review, findings: [] }, target), /stops here/);
 });

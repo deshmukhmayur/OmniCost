@@ -25,7 +25,7 @@ export function issueNumbers(body: string): number[] {
   );
 }
 
-const JUDGING_FILES = new Set(["agents.md", "claude.md", "intent.md", "glossary.md"]);
+const JUDGING_FILES = new Set(["agents.md", "claude.md", "intent.md", "glossary.md", "scripts/gate.sh"]);
 
 /**
  * The files among `paths` that set the factory's limits or shape how it judges

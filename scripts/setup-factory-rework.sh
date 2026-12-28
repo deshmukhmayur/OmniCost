@@ -275,7 +275,8 @@ pause "Press Enter once the App exists"
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
 stage "Copy its client ID"
-say "The App's page, under General → About, shows \"Client ID\"."
+open_url "https://github.com/settings/apps"
+say "Click Edit next to the App. Its page, under General → About, shows \"Client ID\"."
 say "It is not a secret, and it is not the App ID above it."
 ask FACTORY_APP_CLIENT_ID "Paste the client ID:"
 FACTORY_APP_CLIENT_ID="${FACTORY_APP_CLIENT_ID//[[:space:]]/}"
@@ -286,7 +287,8 @@ fi
 
 # ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Create its private key"
-step "On the App's page, open Credentials → Key pairs."
+open_url "https://github.com/settings/apps"
+step "Click Edit next to the App, then open Credentials → Key pairs."
 step "Click New key. A .pem file is downloaded."
 ask key_file "Path of the .pem file:"
 key_file="${key_file/#\~/$HOME}"
@@ -327,6 +329,11 @@ stage "Store the client ID and the key"
 confirm "Store both in $repo? Rework is on from then." || exit 1
 set_var "$variable" "$FACTORY_APP_CLIENT_ID"
 set_secret "$secret" "$(cat "$key_file")"
+if (( ${#SKIPPED[@]} )); then
+  warn "Not everything was stored, so keep the key file and run this again:"
+  for s in "${SKIPPED[@]}"; do note "  - $s"; done
+  exit 1
+fi
 say "GitHub has the key now, so delete the file: $key_file"
 note "To turn rework off again: gh secret delete $secret"
 pause "Press Enter to finish"
