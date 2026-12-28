@@ -1,4 +1,4 @@
-/** Logins whose PRs and labels may start a run. Everyone else starts nothing. */
+/** Logins that may start a run, by opening a PR, marking it ready or labelling it. Everyone else starts nothing. */
 export const trustedLogins: readonly string[] = ["deshmukhmayur"];
 
 export interface TaskSettings {

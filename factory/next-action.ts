@@ -6,7 +6,8 @@ export type Trigger =
       /** When the label was last added, or null if GitHub doesn't say. */
       readonly labelledAt: string | null;
     }
-  | { readonly type: "opened" | "ready_for_review" | (string & {}); readonly label?: never };
+  | { readonly type: "opened" | "ready_for_review" }
+  | { readonly type: "other"; readonly event: string };
 
 /** A verdict the factory already posted on the PR. */
 export interface PastReview {
@@ -34,7 +35,7 @@ export type NextAction =
   /** Not a request the factory acts on. */
   | { readonly action: "none"; readonly reason: string };
 
-/** Decides what the factory does next. Every trust rule lives here. */
+/** Decides what the factory does next. Every rule on who may start a run lives here. */
 export function nextAction(pr: PrState, trustedLogins: readonly string[]): NextAction {
   const none = (reason: string): NextAction => ({ action: "none", reason });
   if (pr.isFork) return none("the PR comes from a fork");
@@ -43,7 +44,7 @@ export function nextAction(pr: PrState, trustedLogins: readonly string[]): NextA
 
   const { trigger } = pr;
   const ofThisCommit = pr.reviews.filter(({ sha }) => sha === pr.headSha);
-  if (trigger.label !== undefined) {
+  if (trigger.type === "labeled") {
     if (trigger.label !== "review") return none("the label is not `review`");
     const { labelledAt } = trigger;
     if (labelledAt !== null && ofThisCommit.some(({ finishedAt }) => finishedAt > labelledAt)) {
@@ -51,9 +52,7 @@ export function nextAction(pr: PrState, trustedLogins: readonly string[]): NextA
     }
     return { action: "review" };
   }
-  if (trigger.type !== "opened" && trigger.type !== "ready_for_review") {
-    return none(`nothing is done on \`${trigger.type}\``);
-  }
+  if (trigger.type === "other") return none(`nothing is done on \`${trigger.event}\``);
   if (pr.isDraft) return none("the PR is a draft");
   if (ofThisCommit.length > 0) return { action: "skip", reason: "this commit was already reviewed" };
   return { action: "review" };

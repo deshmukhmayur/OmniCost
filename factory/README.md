@@ -34,7 +34,7 @@ It allows the workflow's trigger in an Actions policy and stores `CLAUDE_CODE_OA
 - **The agent CLI gets no configuration from the PR.** `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`, ignore files and symlinks are left out of the files it sees (`snapshot.ts`), and Claude Code is told to load none of them (`agent.ts`). Changes to them are still in the diff.
 - **The agent can only read.** It has no shell, network or write tools, and reads outside its workspace are refused.
 - **Credentials are apart.** The GitHub token and the agent's token are never in the same step. The container gets the agent's token only.
-- **The log is safe to print.** It is public, and a PR can steer what the agent says. `agent-log.ts` removes the agent's credential and makes sure no line is a [workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands). Print agent output only through it.
+- **The log is safe to print.** It is public, and a PR can steer what the agent says. `agent-log.ts` removes the agent's credential and makes sure no line is a [workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands). Print agent output only through it. An error can quote the PR or the agent too, so every script imports `safe-errors.ts` first.
 
 What is left: text in a PR can still try to talk the agent into a pass, so a pass is advice and the maintainer decides. A PR that changes the factory takes effect once merged, so read those yourself.
 

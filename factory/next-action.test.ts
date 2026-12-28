@@ -49,8 +49,8 @@ for (const [name, state] of Object.entries(triggers)) {
   });
 
   test(`${name}: a new commit is reviewed after an older one was`, () => {
-    const state2 = { ...state, ...reviewedAt(after, "b".repeat(40)) };
-    assert.equal(nextAction(state2, trusted).action, "review");
+    const pushed = { ...state, ...reviewedAt(after, "b".repeat(40)) };
+    assert.equal(nextAction(pushed, trusted).action, "review");
   });
 }
 
@@ -66,7 +66,7 @@ test("another label starts nothing", () => {
 });
 
 test("any other event starts nothing", () => {
-  assert.equal(nextAction({ ...opened, trigger: { type: "synchronize" } }, trusted).action, "none");
+  assert.equal(nextAction({ ...opened, trigger: { type: "other", event: "synchronize" } }, trusted).action, "none");
 });
 
 test("a draft is left alone unless labelled", () => {
@@ -75,7 +75,7 @@ test("a draft is left alone unless labelled", () => {
 });
 
 test("an already reviewed commit is skipped when nobody asked", () => {
-  const state = { ...opened, trigger: { type: "ready_for_review" }, ...reviewedAt(before) };
+  const state: PrState = { ...opened, trigger: { type: "ready_for_review" }, ...reviewedAt(before) };
   assert.equal(nextAction(state, trusted).action, "skip");
 });
 

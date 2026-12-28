@@ -25,7 +25,7 @@ export function issueNumbers(body: string): number[] {
   );
 }
 
-/** The paths that decide how PRs are checked and reviewed: workflows and the factory. */
+/** The workflow and factory files among `paths`. */
 export const factoryPaths = (paths: readonly string[]): string[] =>
   paths.filter((path) => path.startsWith(".github/") || path.startsWith("factory/"));
 

@@ -1,11 +1,12 @@
 /** Step 1, with the GitHub token: decide, take the label, gather the PR. */
+import "./safe-errors.ts";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { env, prRefFile, repoDir, workspaceDir } from "./files.ts";
 import type { PrRef } from "./files.ts";
-import { gh, ghJson } from "./github.ts";
+import { ghJson } from "./github.ts";
 import { nextAction } from "./next-action.ts";
-import { readPr } from "./pr-state.ts";
+import { readPr, takeLabel } from "./pr-state.ts";
 import { trustedLogins } from "./settings.ts";
 import { factoryPaths, issueNumbers, writeWorkspace } from "./workspace.ts";
 import type { Issue } from "./workspace.ts";
@@ -13,12 +14,8 @@ import type { Issue } from "./workspace.ts";
 const { repo, pr, state } = readPr();
 const next = nextAction(state, trustedLogins);
 
-// A skipped request is answered too, so its label goes as well. The label may
-// already be gone, for example when the maintainer re-runs a failed run.
-const isOnPr = pr.labels.some(({ name }: { name: string }) => name === "review");
-if (next.action !== "none" && state.trigger.type === "labeled" && isOnPr) {
-  gh(["api", "--method", "DELETE", `repos/${repo}/issues/${pr.number}/labels/review`]);
-}
+// A skipped request is answered too, so its label goes as well.
+if (next.action !== "none" && state.trigger.type === "labeled") takeLabel(repo, pr);
 
 if (next.action !== "review") {
   console.log(`::notice::No review started: ${next.reason}.`);

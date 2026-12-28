@@ -11,14 +11,14 @@ const MAX_TARGET = 300;
  * at the start of a line, and `##[` is broken up because it obeys that
  * anywhere (ActionCommand.cs in actions/runner).
  */
-export function safeLines(text: string, secrets: readonly string[]): string[] {
+export function safeLines(text: string, secrets: readonly string[], prefix = "[agent]"): string[] {
   let safe = text.replaceAll(/\r\n|[\r\u0085\u2028\u2029]/g, "\n").replaceAll(/[^\P{Cc}\n]/gu, " ");
   for (const secret of secrets) safe = safe.replaceAll(secret, "***");
   return safe
     .replaceAll("##[", "## [")
     .split("\n")
     .filter((line) => line.trim() !== "")
-    .map((line) => `[agent] ${line}`);
+    .map((line) => `${prefix} ${line}`);
 }
 
 /** The log lines for one activity, without the secrets given. */
