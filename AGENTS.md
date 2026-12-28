@@ -10,6 +10,7 @@ The product brief lives in `intent.md`. Read it before designing anything user-f
 - **Zero heavy dependencies**: `clap` for CLI parsing, `serde`/`serde_json` for config. Anything beyond that needs justification.
 - **Strict offline**: no network calls, ever. No crates that pull in HTTP clients.
 - **Regional defaults**: INR (₹) formatting, GST calculations, and MSEDCL electricity slab tiers must be explicit and user-configurable, never hard-coded assumptions.
+- **The factory is separate**: `factory/` holds the agents that review PRs. It is not part of the product, so the dependency and offline rules above don't apply to it, and nothing in the crate may depend on it. See `factory/README.md`.
 
 ## Environment notes
 
@@ -18,7 +19,7 @@ The product brief lives in `intent.md`. Read it before designing anything user-f
 
 ## Conventions
 
-- Run `./scripts/gate.sh` before calling work done. CI judges every PR with the same script.
+- Run `./scripts/gate.sh` before calling work done. CI judges every PR with the same script. If you changed `factory/`, also run its checks, listed in `factory/README.md`.
 - INR amounts: format with the ₹ symbol and Indian digit grouping (1,00,000) in user-facing output; store raw values internally.
 - New cost components (a material, a slab, a tax rule) are added as data/config, not as new code paths in the cost engine.
 
