@@ -11,6 +11,8 @@ The product brief lives in `intent.md`. Read it before designing anything user-f
 - **Strict offline**: no network calls, ever. No crates that pull in HTTP clients.
 - **Regional defaults**: INR (₹) formatting, GST calculations, and MSEDCL electricity slab tiers must be explicit and user-configurable, never hard-coded assumptions.
 
+- **The factory is separate**: `factory/` holds the agents that review PRs. It is not part of the product, so the dependency and offline rules above don't apply to it, and nothing in the crate may depend on it. See `factory/README.md`.
+
 ## Environment notes
 
 - Config lives at `~/.config/omnicost/config.json` (user-editable JSON; validate and fail with a readable message).

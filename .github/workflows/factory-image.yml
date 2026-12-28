@@ -1,0 +1,42 @@
+name: Factory image
+
+# Builds the agent image and runs the review path against a scripted model
+# API. This runs the PR's own code, so it must never be given a secret.
+on:
+  pull_request:
+    paths:
+      - factory/**
+      - rust-toolchain.toml
+      - .github/workflows/factory-image.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-image-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      FACTORY_IMAGE: omnicost-factory
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --prefix factory --ignore-scripts --omit=dev
+      - name: Build the agent image
+        run: docker build -f factory/Dockerfile --build-arg AGENT_UID="$(id -u)" --build-arg AGENT_GID="$(id -g)" -t "$FACTORY_IMAGE" .
+      - name: Check the toolchain and user in the image
+        run: |
+          id
+          docker run --rm --entrypoint sh -v "$PWD/rust-toolchain.toml:/tmp/check/rust-toolchain.toml:ro" -w /tmp/check "$FACTORY_IMAGE" \
+            -c 'id && claude --version && cargo --version && cargo fmt --version && cargo clippy --version'
+      - name: Run the smoke test
+        run: node factory/smoke.ts

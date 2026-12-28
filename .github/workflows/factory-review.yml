@@ -1,0 +1,56 @@
+name: Factory review
+
+# `pull_request_target` takes this file, and everything the job checks out,
+# from `main`, so a PR can't change how it is reviewed. The PR itself is only
+# ever read as data: never add a step that runs, builds or installs from it.
+# GitHub blocks this event in public repositories unless an Actions policy
+# allows it: scripts/setup-factory-review.sh sets that up.
+on:
+  pull_request_target:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  review:
+    if: github.event.label.name == 'review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    env:
+      FACTORY_IMAGE: omnicost-factory
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Decide, take the label and gather the PR
+        id: prepare
+        run: node factory/prepare-review.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Install Sandcastle
+        if: steps.prepare.outputs.review == 'true'
+        run: npm ci --prefix factory --ignore-scripts --omit=dev
+      - name: Build the agent image
+        if: steps.prepare.outputs.review == 'true'
+        run: docker build -f factory/Dockerfile --build-arg AGENT_UID="$(id -u)" --build-arg AGENT_GID="$(id -g)" -t "$FACTORY_IMAGE" .
+      # The agent's credential and the GitHub token are never in the same step.
+      - name: Run the agent
+        if: steps.prepare.outputs.review == 'true'
+        run: node factory/run-review.ts
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - name: Post the verdict
+        if: steps.prepare.outputs.review == 'true'
+        run: node factory/publish-review.ts
+        env:
+          GH_TOKEN: ${{ github.token }}

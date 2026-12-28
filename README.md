@@ -141,6 +141,8 @@ OmniCost never panics. Errors exit with code `2` (bad input/config) or `1` (runt
 
 CI runs the same script on every PR, and also lints the workflow files with `actionlint`. The Rust version is pinned in `rust-toolchain.toml`; rustup installs it on first use.
 
+The maintainer can add the `review` label to a PR to have an agent review it. Setup and design are in [factory/README.md](factory/README.md).
+
 ## Roadmap
 
 - Interactive mode (`v1.1`)
