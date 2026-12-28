@@ -136,9 +136,10 @@ OmniCost never panics. Errors exit with code `2` (bad input/config) or `1` (runt
 ## Development
 
 ```sh
-cargo test        # unit + config + integration suites
-cargo clippy      # lint
+./scripts/gate.sh   # format check, clippy with warnings denied, all tests
 ```
+
+CI runs the same script on every PR. The Rust version is pinned in `rust-toolchain.toml`; rustup installs it on first use.
 
 ## Roadmap
 
