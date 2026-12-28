@@ -22,7 +22,7 @@ A failed review starts a rework run. An agent edits the PR's files to fix the fi
 If the fix makes a statement in the PR's description wrong, the agent may correct it, because the next review judges the PR by its description. The change is made after the push and before that review. The comment then says that the factory rewrote the description, and links to a comment that keeps the old text. The old description stays, and the comment says why, when:
 
 - someone edited it while rework ran;
-- the new text changes an issue link (`Closes`, `Refs` and the like), or GitHub reads other links in it;
+- the new text changes an issue link (`Closes`, `Refs` and the like), or GitHub does not confirm that they are the same;
 - the new text is empty or too long, or the old text is too long to keep in a comment.
 
 The agent can't change the title; it says so in its account if that is now wrong.
@@ -30,7 +30,7 @@ The agent can't change the title; it says so in its account if that is now wrong
 The second failed review since you last added `review` adds `ready-for-human` and stops. Adding the label starts the count again. Rework also stops, pushes nothing and adds `ready-for-human` when:
 
 - the gate still fails after the last try;
-- the agent changed nothing, or changed one of the files listed above, an agent's configuration or an ignore file;
+- the agent changed none of the PR's files, or changed one of the files listed above, an agent's configuration or an ignore file;
 - the GitHub App is not set up.
 
 If you push while it works, it stops and leaves your branch alone. The factory never removes `ready-for-human`.
@@ -62,7 +62,7 @@ The policy covers `factory-review.yml` only: a new trigger there has to be added
 - **The gate's container holds nothing** (`gate.ts`). It gets no environment and no credential, and works on a copy of read-only files. All that comes back is its output and whether it passed. It runs `main`'s `scripts/gate.sh`, so the PR can't loosen it.
 - **The commit comes from the agent's edits** (`rework.ts`), never from files the gate could write to. It is built from git objects, so the PR's attributes, filters, symlinks and hooks have no say, and it is exactly the tree the gate judged.
 - **Protected files are checked on the final diff**, by `main`'s code, before the gate and the push.
-- **A new description is checked by `main`'s code** (`description.ts`) before it is posted: it can't mention people, carry a hidden comment or a verdict marker, contain the agent's credential, or change which issues are linked. The agent still rewrites something its own work is judged against. The linked issues stay out of its reach, so on a PR without one, read the new text with more care.
+- **A new description is checked by `main`'s code** (`rework.ts`, `description.ts`) before it is posted: it can't mention people, carry an HTML comment or a verdict marker, contain the agent's credential, or change an issue link. GitHub's own list of linked issues is compared again afterwards, and the old text put back if it differs. The agent still rewrites something its own work is judged against. The linked issues stay out of its reach, so on a PR without one, read the new text with more care.
 - **The push can't overwrite anything** (`push.ts`). It is never forced, and fails if the branch is not exactly where rework started, even if it was wound back or deleted. The App's token lasts for that job, covers this repository only and can't change workflows.
 - **The log is safe to print.** It is public, and a PR can steer what the agent says. `agent-log.ts` removes the agent's credential and makes sure no line is a [workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands). Print agent output only through it. An error can quote the PR or the agent too, so every script imports `safe-errors.ts` first.
 

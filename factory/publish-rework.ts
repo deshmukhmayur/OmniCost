@@ -17,14 +17,14 @@ const { number, headSha, description: atStart } = readPrRef();
 const end = readRework();
 if (end.outcome === "ready") throw new Error("The commit was not pushed");
 
-const readPr = () => ghJson(["api", `repos/${repo}/pulls/${number}`]);
+const fetchPr = () => ghJson(["api", `repos/${repo}/pulls/${number}`]);
 const proposed = end.outcome === "pushed" ? end.description : null;
 const change =
   proposed === null
     ? null
     : rewriteDescription(
         {
-          read: () => readPr().body ?? "",
+          read: () => fetchPr().body ?? "",
           closes: () => closingIssues(repo, number).map((issue) => `${issue.repo}#${issue.number}`).sort(),
           keepCopy: (body) => comment(repo, number, body).trim(),
           write: (body) =>
@@ -39,7 +39,7 @@ if (end.outcome === "pushed") {
   // A review that still sees the old commit would skip it as already reviewed,
   // and one that sees the old description would fail the PR for it.
   const isStale = (pr: any) => pr.head.sha === headSha || (change?.rewritten && (pr.body ?? "") === atStart);
-  for (let tries = 30; isStale(readPr()); tries--) {
+  for (let tries = 30; isStale(fetchPr()); tries--) {
     if (tries === 0) throw new Error("GitHub still shows the PR as it was before the push");
     await setTimeout(2000);
   }

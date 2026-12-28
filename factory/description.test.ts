@@ -73,10 +73,12 @@ test("a new description that changes an issue link is dropped", () => {
     swap("Closes #9", "~~~\nCloses #9\n"),
     swap("Closes #9", "    Closes #9"),
     swap("#7 and #8", "#7"),
-    ...["#3", "o/r#3", "x/y#3", "GH-3", "https://github.com/o/r/issues/3", "https://github.com/o/r/pull/3", "[it](https://github.com/o/r/issues/3)", "**#3**", "\\#3"].flatMap(
+    ...["#3", "o/r#3", "x/y#3", "GH-3", "https://github.com/o/r/issues/3", "https://github.com/o/r/pull/3", "[it](https://github.com/o/r/issues/3)", "**#3**", "\\#3", "<b>#3</b>"].flatMap(
       (issue) => [`${fixed}\n\nFixes ${issue}`, `${fixed}\n\nresolved: ${issue}`],
     ),
     `${fixed}\n\nRefs\n#3`,
+    `${fixed}\n\n_Closes #3_`,
+    `${fixed}\n\nClo**s**es #3`,
   ]) {
     const fake = fakePr();
     const change = run(fake, proposed);
@@ -105,6 +107,27 @@ test("the old description comes back if GitHub reads other issue links in the ne
   assert.ok(!change.rewritten);
   assert.match(change.why, /issue links/);
   assert.equal(fake.body(), old);
+});
+
+test("the old description comes back if GitHub can't be asked for the new links", () => {
+  const fake = fakePr({
+    closes: (body) => {
+      if (body !== old) throw new Error("HTTP 502");
+      return [];
+    },
+  });
+  assert.equal(run(fake).rewritten, false);
+  assert.equal(fake.body(), old);
+});
+
+test("an edit made right after the update is kept, even if it changes the links", () => {
+  const fake = fakePr({ closes: (body) => (body === old ? ["o/r#9"] : []) });
+  let reads = 0;
+  const pr = { ...fake.pr, read: () => (++reads > 2 ? "Mine." : fake.pr.read()) };
+  const change = rewriteDescription(pr, { atStart: old, proposed: fixed });
+  assert.ok(!change.rewritten);
+  assert.match(change.why, /someone edited it/);
+  assert.deepEqual(fake.calls, ["copy", "write"]);
 });
 
 test("a new description that is empty or too long is dropped, not cut", () => {
