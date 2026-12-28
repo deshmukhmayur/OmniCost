@@ -197,20 +197,6 @@ finish() {
 # the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-# Replaces the library's open_url, which waits for the browser command to end.
-# xdg-open can run until the browser is closed.
-open_url() {
-  local url="$1" opener
-  for opener in wslview explorer.exe xdg-open open; do
-    command -v "$opener" >/dev/null 2>&1 || continue
-    printf '  %s↗ opening%s %s\n' "$GREEN" "$RESET" "$url"
-    note "If no page opens, visit that address yourself."
-    "$opener" "$url" </dev/null >/dev/null 2>&1 &
-    return
-  done
-  warn "couldn't open a browser, so visit it manually: $url"
-}
-
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 # app_jwt CLIENT_ID KEY_FILE prints a token that authenticates as the App itself
