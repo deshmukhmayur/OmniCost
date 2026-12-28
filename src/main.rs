@@ -222,6 +222,15 @@ fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<(PrintFacts, Pric
             )
         })?;
 
+    let enclosure_watts = printer
+        .as_ref()
+        .and_then(|p| p.enclosure_watts)
+        .unwrap_or(0.0);
+    let enclosure_min_hours = printer
+        .as_ref()
+        .and_then(|p| p.enclosure_min_hours)
+        .unwrap_or(0.0);
+
     let wear_cost_per_hour = args
         .wear_cost_per_hour
         .or_else(|| printer.as_ref().and_then(|p| p.wear_cost_per_hour))
@@ -256,6 +265,8 @@ fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<(PrintFacts, Pric
         weight_grams,
         duration_hours,
         power_watts,
+        enclosure_watts,
+        enclosure_min_hours,
         spool_cost_per_kg,
         wear_cost_per_hour,
         labor_hours,
@@ -462,6 +473,23 @@ mod tests {
         a.spool_cost = Some(1200.0);
         let (facts, _) = resolve_print3d(&cfg, &a).unwrap();
         assert_eq!(facts.wear_cost_per_hour, 0.0);
+    }
+
+    #[test]
+    fn enclosure_comes_from_the_printer_profile_and_defaults_to_none() {
+        let mut cfg = test_config();
+        let mut a = args(Some(85.0), Some(4.5));
+        a.printer = Some("Ender-3 V2".into());
+        a.material = Some("Generic PLA".into());
+        let (facts, _) = resolve_print3d(&cfg, &a).unwrap();
+        assert_eq!(facts.enclosure_watts, 0.0);
+        assert_eq!(facts.enclosure_min_hours, 0.0);
+
+        cfg.profiles.printers[0].enclosure_watts = Some(200.0);
+        cfg.profiles.printers[0].enclosure_min_hours = Some(10.0);
+        let (facts, _) = resolve_print3d(&cfg, &a).unwrap();
+        assert_eq!(facts.enclosure_watts, 200.0);
+        assert_eq!(facts.enclosure_min_hours, 10.0);
     }
 
     #[test]

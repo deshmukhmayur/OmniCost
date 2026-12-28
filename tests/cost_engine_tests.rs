@@ -183,6 +183,18 @@ fn no_kwh_means_no_energy_row() {
 }
 
 #[test]
+fn high_kwh_is_billed_only_as_energy() {
+    let p = Project {
+        cost_lines: vec![],
+        kwh: Some(6.0),
+        labor_hours: 0.0,
+    };
+    let e = price(&p, &pricing(flat(8.5)));
+    assert_eq!(labels(&e), ["Energy", "Labor"]);
+    close(e.base_cost, 51.0);
+}
+
+#[test]
 fn zero_labor_hours_still_emit_a_zero_cost_labor_row() {
     let p = Project {
         cost_lines: vec![],

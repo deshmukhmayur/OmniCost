@@ -79,7 +79,7 @@ FINAL PRICE                                      ₹326.02
 | `--labor-hours <h>` | Billable labor hours |
 | `--labor-rate <₹/h>` | Hourly labor rate (defaults to config) |
 | `--margin-percent <%>` | Profit margin (defaults to config) |
-| `--printer <name>` | Look up power draw and wear rate from a profile |
+| `--printer <name>` | Look up power draw, wear rate and enclosure heating from a profile |
 | `--material <name>` | Look up filament cost from a profile |
 | `--no-gst` | Skip GST for this estimate |
 | `--config <path>` | Use an alternate config file (overrides `OMNICOST_CONFIG`) |
@@ -127,6 +127,7 @@ Config lives at `~/.config/omnicost/config.json` (override with `OMNICOST_CONFIG
 Notes:
 
 - Slab tiers must be contiguous (`min_units` = previous `max_units` + 1), rates must be positive, and the top tier must be open-ended (`"max_units": null`). Invalid configs fail with a readable error naming the offending field.
+- A printer with a heated enclosure can set two optional fields on its profile: `enclosure_watts` (the heater's draw, on top of `power_watts`) and `enclosure_min_hours` (shorter prints leave the heater off; without it, every print heats the enclosure). The heater runs for the whole print and is billed in the Energy rows at your electricity rates. Without `enclosure_watts`, nothing is added.
 - Only `INR` is supported in v1; other currencies error cleanly.
 
 ## Error handling

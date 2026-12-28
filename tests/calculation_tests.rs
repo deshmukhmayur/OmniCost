@@ -11,6 +11,8 @@ fn reference_print() -> PrintFacts {
         weight_grams: 85.0,
         duration_hours: 4.5,
         power_watts: 150.0,
+        enclosure_watts: 0.0,
+        enclosure_min_hours: 0.0,
         spool_cost_per_kg: 1200.0,
         wear_cost_per_hour: 5.0,
         labor_hours: 0.5,
@@ -49,6 +51,32 @@ fn kwh_is_watts_times_hours_over_1000() {
     let e = price(&project, &reference_pricing());
     assert_eq!(e.rows[2].detail, "0.675 kWh @ ₹8.50/kWh");
     close(e.rows[2].cost, 5.7375);
+}
+
+fn enclosed_print(duration_hours: f64) -> PrintFacts {
+    PrintFacts {
+        duration_hours,
+        power_watts: 120.0,
+        enclosure_watts: 200.0,
+        enclosure_min_hours: 10.0,
+        ..reference_print()
+    }
+}
+
+#[test]
+fn enclosure_heating_is_billed_as_energy_at_the_makers_rate() {
+    let e = price(&enclosed_print(40.0).to_project(), &reference_pricing());
+    let labels: Vec<&str> = e.rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["Material", "Wear", "Energy", "Labor"]);
+    // (120 W printer + 200 W enclosure) for 40 h
+    assert_eq!(e.rows[2].detail, "12.800 kWh @ ₹8.50/kWh");
+    close(e.rows[2].cost, 108.8);
+}
+
+#[test]
+fn enclosure_is_heated_only_from_its_minimum_hours() {
+    close(enclosed_print(9.5).to_project().kwh.unwrap(), 1.14);
+    close(enclosed_print(10.0).to_project().kwh.unwrap(), 3.2);
 }
 
 #[test]

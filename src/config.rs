@@ -39,6 +39,12 @@ pub struct PrinterProfile {
     pub power_watts: f64,
     #[serde(default)]
     pub wear_cost_per_hour: Option<f64>,
+    /// Enclosure heater draw; absent means no heated enclosure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enclosure_watts: Option<f64>,
+    /// Shortest print that heats the enclosure; absent means every print does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enclosure_min_hours: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +113,8 @@ pub fn default_config() -> Config {
                 name: "Ender-3 V2".to_string(),
                 power_watts: 120.0,
                 wear_cost_per_hour: Some(5.0),
+                enclosure_watts: None,
+                enclosure_min_hours: None,
             }],
             materials: vec![MaterialProfile {
                 name: "Generic PLA".to_string(),
@@ -191,6 +199,21 @@ pub fn validate(config: &Config) -> Result<(), OmniError> {
     }
     validate_mode(&config.electricity.mode)?;
     validate_slabs(&config.electricity.msedcl_slabs)?;
+    for (i, printer) in config.profiles.printers.iter().enumerate() {
+        for (field, value) in [
+            ("enclosure_watts", printer.enclosure_watts),
+            ("enclosure_min_hours", printer.enclosure_min_hours),
+        ] {
+            if let Some(v) = value
+                && v < 0.0
+            {
+                return Err(OmniError::InvalidConfig(format!(
+                    "profiles.printers[{}].{} must be >= 0, got {}",
+                    i, field, v
+                )));
+            }
+        }
+    }
     Ok(())
 }
 

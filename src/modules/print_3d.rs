@@ -10,6 +10,10 @@ pub struct PrintFacts {
     pub weight_grams: f64,
     pub duration_hours: f64,
     pub power_watts: f64,
+    /// Enclosure heater draw, on top of `power_watts`; zero means no heater.
+    pub enclosure_watts: f64,
+    /// Shorter prints leave the enclosure heater off.
+    pub enclosure_min_hours: f64,
     pub spool_cost_per_kg: f64,
     pub wear_cost_per_hour: f64,
     pub labor_hours: f64,
@@ -17,6 +21,13 @@ pub struct PrintFacts {
 
 impl PrintFacts {
     pub fn to_project(&self) -> Project {
+        let enclosure_hours = if self.duration_hours >= self.enclosure_min_hours {
+            self.duration_hours
+        } else {
+            0.0
+        };
+        let printer_wh = self.power_watts * self.duration_hours;
+        let enclosure_wh = self.enclosure_watts * enclosure_hours;
         Project {
             cost_lines: vec![
                 CostLine {
@@ -40,7 +51,7 @@ impl PrintFacts {
                     ),
                 },
             ],
-            kwh: Some(self.power_watts * self.duration_hours / 1000.0),
+            kwh: Some((printer_wh + enclosure_wh) / 1000.0),
             labor_hours: self.labor_hours,
         }
     }

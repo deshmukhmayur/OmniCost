@@ -91,6 +91,24 @@ fn overlapping_slabs_rejected() {
 }
 
 #[test]
+fn negative_enclosure_settings_rejected() {
+    let mut cfg = default_config();
+    cfg.profiles.printers[0].enclosure_watts = Some(-1.0);
+    let err = validate(&cfg).unwrap_err();
+    assert!(matches!(err, omnicost::errors::OmniError::InvalidConfig(_)));
+    let msg = err.to_string();
+    assert!(msg.contains("printers[0].enclosure_watts"));
+
+    cfg.profiles.printers[0].enclosure_watts = Some(200.0);
+    cfg.profiles.printers[0].enclosure_min_hours = Some(-1.0);
+    let msg = validate(&cfg).unwrap_err().to_string();
+    assert!(msg.contains("printers[0].enclosure_min_hours"));
+
+    cfg.profiles.printers[0].enclosure_min_hours = Some(10.0);
+    validate(&cfg).unwrap();
+}
+
+#[test]
 fn save_then_load_roundtrip() {
     let path = temp_path("roundtrip");
     let mut cfg = default_config();
