@@ -23,13 +23,21 @@ impl PrintFacts {
                     label: "Material".into(),
                     quantity: self.weight_grams / 1000.0,
                     rate: self.spool_cost_per_kg,
-                    detail: format!("{:.0} g @ {}/kg", self.weight_grams, format_inr(self.spool_cost_per_kg, "₹")),
+                    detail: format!(
+                        "{:.0} g @ {}/kg",
+                        self.weight_grams,
+                        format_inr(self.spool_cost_per_kg, "₹")
+                    ),
                 },
                 CostLine {
                     label: "Wear".into(),
                     quantity: self.duration_hours,
                     rate: self.wear_cost_per_hour,
-                    detail: format!("{:.1} h @ {}/h", self.duration_hours, format_inr(self.wear_cost_per_hour, "₹")),
+                    detail: format!(
+                        "{:.1} h @ {}/h",
+                        self.duration_hours,
+                        format_inr(self.wear_cost_per_hour, "₹")
+                    ),
                 },
             ],
             kwh: Some(self.power_watts * self.duration_hours / 1000.0),

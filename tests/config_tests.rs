@@ -1,12 +1,8 @@
-use omnicost::config::{default_config, load, save, validate, validate_slabs, Slab};
+use omnicost::config::{Slab, default_config, load, save, validate, validate_slabs};
 use std::fs;
 
 fn temp_path(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "omnicost-test-{}-{}",
-        name,
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("omnicost-test-{}-{}", name, std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     dir.join("config.json")
 }
@@ -51,22 +47,46 @@ fn non_inr_currency_rejected() {
 #[test]
 fn overlapping_slabs_rejected() {
     let slabs = vec![
-        Slab { min_units: 0.0, max_units: Some(100.0), rate: 5.5 },
-        Slab { min_units: 50.0, max_units: None, rate: 8.9 },
+        Slab {
+            min_units: 0.0,
+            max_units: Some(100.0),
+            rate: 5.5,
+        },
+        Slab {
+            min_units: 50.0,
+            max_units: None,
+            rate: 8.9,
+        },
     ];
     let err = validate_slabs(&slabs).unwrap_err();
     assert!(matches!(err, omnicost::errors::OmniError::InvalidConfig(_)));
     // gap is also rejected
     let gapped = vec![
-        Slab { min_units: 0.0, max_units: Some(100.0), rate: 5.5 },
-        Slab { min_units: 150.0, max_units: None, rate: 8.9 },
+        Slab {
+            min_units: 0.0,
+            max_units: Some(100.0),
+            rate: 5.5,
+        },
+        Slab {
+            min_units: 150.0,
+            max_units: None,
+            rate: 8.9,
+        },
     ];
     assert!(validate_slabs(&gapped).is_err());
     // non-positive rate rejected
-    let bad_rate = vec![Slab { min_units: 0.0, max_units: None, rate: 0.0 }];
+    let bad_rate = vec![Slab {
+        min_units: 0.0,
+        max_units: None,
+        rate: 0.0,
+    }];
     assert!(validate_slabs(&bad_rate).is_err());
     // closed top tier rejected
-    let closed = vec![Slab { min_units: 0.0, max_units: Some(100.0), rate: 5.5 }];
+    let closed = vec![Slab {
+        min_units: 0.0,
+        max_units: Some(100.0),
+        rate: 5.5,
+    }];
     assert!(validate_slabs(&closed).is_err());
 }
 

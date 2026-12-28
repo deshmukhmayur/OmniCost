@@ -6,7 +6,13 @@ pub fn format_inr(amount: f64, symbol: &str) -> String {
     let s = format!("{:.2}", rounded.abs());
     let (int_part, dec_part) = s.split_once('.').unwrap();
     let grouped = group_indian(int_part);
-    format!("{}{}{}.{}", if negative { "-" } else { "" }, symbol, grouped, dec_part)
+    format!(
+        "{}{}{}.{}",
+        if negative { "-" } else { "" },
+        symbol,
+        grouped,
+        dec_part
+    )
 }
 
 fn group_indian(digits: &str) -> String {

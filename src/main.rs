@@ -1,17 +1,19 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use colored::Colorize;
-use omnicost::config::{
-    self, Config, ElectricityConfig, PrinterProfile, MaterialProfile, Slab,
-};
-use omnicost::core::finance::format_inr;
+use omnicost::config::{self, Config, ElectricityConfig, MaterialProfile, PrinterProfile, Slab};
 use omnicost::core::engine::{self, ElectricityMode, ElectricityPricing, Estimate, Pricing};
+use omnicost::core::finance::format_inr;
 use omnicost::errors::OmniError;
 use omnicost::modules::print_3d::PrintFacts;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "omnicost", version, about = "Estimate the true cost of creative projects")]
+#[command(
+    name = "omnicost",
+    version,
+    about = "Estimate the true cost of creative projects"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -118,17 +120,20 @@ fn run(cli: Cli) -> Result<()> {
         },
         Commands::Config { sub } => match sub {
             ConfigSub::Show { config: path } => cmd_config_show(path),
-            ConfigSub::SetElectricity { rate, mode, config: path } => {
-                cmd_config_set_electricity(rate, mode, path)
-            }
+            ConfigSub::SetElectricity {
+                rate,
+                mode,
+                config: path,
+            } => cmd_config_set_electricity(rate, mode, path),
         },
     }
 }
 
 fn load_config(flag: Option<&PathBuf>) -> Result<(Config, PathBuf)> {
     let path = config::resolve_config_path(flag.as_ref().map(|p| p.as_path()));
-    let (cfg, path, created) =
-        config::load(&path).map_err(anyhow::Error::from).context("failed to load config")?;
+    let (cfg, path, created) = config::load(&path)
+        .map_err(anyhow::Error::from)
+        .context("failed to load config")?;
     if created {
         eprintln!("Created default config at {}", path.display());
     }
@@ -136,29 +141,33 @@ fn load_config(flag: Option<&PathBuf>) -> Result<(Config, PathBuf)> {
 }
 
 fn cmd_calculate_print3d(args: Print3dArgs) -> Result<()> {
-    if let Some(w) = args.weight_grams {
-        if w <= 0.0 {
-            return Err(OmniError::InvalidInput(format!(
-                "--weight-grams must be a positive number, got {}",
-                w
-            ))
-            .into());
-        }
+    if let Some(w) = args.weight_grams
+        && w <= 0.0
+    {
+        return Err(OmniError::InvalidInput(format!(
+            "--weight-grams must be a positive number, got {}",
+            w
+        ))
+        .into());
     }
-    if let Some(t) = args.time_hours {
-        if t <= 0.0 {
-            return Err(OmniError::InvalidInput(format!(
-                "--time-hours must be a positive number, got {}",
-                t
-            ))
-            .into());
-        }
+    if let Some(t) = args.time_hours
+        && t <= 0.0
+    {
+        return Err(OmniError::InvalidInput(format!(
+            "--time-hours must be a positive number, got {}",
+            t
+        ))
+        .into());
     }
 
     let (cfg, _path) = load_config(args.config.as_ref())?;
     let (facts, pricing) = resolve_print3d(&cfg, &args)?;
     let estimate = engine::price(&facts.to_project(), &pricing);
-    render_print3d(&cfg, &estimate, pricing.electricity.mode == ElectricityMode::Slabs);
+    render_print3d(
+        &cfg,
+        &estimate,
+        pricing.electricity.mode == ElectricityMode::Slabs,
+    );
     Ok(())
 }
 
@@ -239,7 +248,7 @@ fn resolve_print3d(cfg: &Config, args: &Print3dArgs) -> Result<(PrintFacts, Pric
             return Err(OmniError::InvalidConfig(format!(
                 "electricity.mode must be \"flat\" or \"slabs\", got {:?}",
                 other
-            )))
+            )));
         }
     };
 
@@ -277,7 +286,12 @@ fn render_print3d(cfg: &Config, b: &Estimate, slab_mode: bool) {
     println!("{:<14}{:<30}{:>12}", "Component", "Detail", "Cost");
     println!("{}", "─".repeat(56));
     for row in visible_rows(b) {
-        println!("{:<14}{:<30}{:>12}", row.label, row.detail, format_inr(row.cost, sym));
+        println!(
+            "{:<14}{:<30}{:>12}",
+            row.label,
+            row.detail,
+            format_inr(row.cost, sym)
+        );
     }
     println!("{}", "─".repeat(56));
     println!("{:<44}{:>12}", "Base cost", format_inr(b.base_cost, sym));
@@ -304,7 +318,8 @@ fn render_print3d(cfg: &Config, b: &Estimate, slab_mode: bool) {
     if slab_mode {
         println!(
             "\n{}",
-            "Note: slab mode treats this job's consumption as billable units (telescopic tiers).".yellow()
+            "Note: slab mode treats this job's consumption as billable units (telescopic tiers)."
+                .yellow()
         );
     }
 }
@@ -321,21 +336,20 @@ fn cmd_config_show(path: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-fn cmd_config_set_electricity(rate: Option<f64>, mode: Option<String>, path: Option<PathBuf>) -> Result<()> {
+fn cmd_config_set_electricity(
+    rate: Option<f64>,
+    mode: Option<String>,
+    path: Option<PathBuf>,
+) -> Result<()> {
     if rate.is_none() && mode.is_none() {
-        return Err(OmniError::InvalidInput(
-            "nothing to set: pass --rate and/or --mode".into(),
-        )
-        .into());
+        return Err(
+            OmniError::InvalidInput("nothing to set: pass --rate and/or --mode".into()).into(),
+        );
     }
-    if let Some(r) = rate {
-        if r < 0.0 {
-            return Err(OmniError::InvalidInput(format!(
-                "--rate must be >= 0, got {}",
-                r
-            ))
-            .into());
-        }
+    if let Some(r) = rate
+        && r < 0.0
+    {
+        return Err(OmniError::InvalidInput(format!("--rate must be >= 0, got {}", r)).into());
     }
     let (mut cfg, path) = load_config(path.as_ref())?;
     if let Some(r) = rate {
@@ -368,9 +382,18 @@ mod tests {
 
     #[test]
     fn renderer_hides_only_rows_costing_exactly_zero() {
-        let row = |label: &str, cost: f64| engine::EstimateRow { label: label.into(), detail: String::new(), cost };
+        let row = |label: &str, cost: f64| engine::EstimateRow {
+            label: label.into(),
+            detail: String::new(),
+            cost,
+        };
         let e = Estimate {
-            rows: vec![row("Material", 102.0), row("Wear", 0.0), row("Energy", 0.001), row("Labor", 0.0)],
+            rows: vec![
+                row("Material", 102.0),
+                row("Wear", 0.0),
+                row("Energy", 0.001),
+                row("Labor", 0.0),
+            ],
             base_cost: 102.001,
             margin_percent: 0.0,
             margin_amount: 0.0,

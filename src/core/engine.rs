@@ -67,7 +67,11 @@ pub fn price(project: &Project, pricing: &Pricing) -> Estimate {
     let mut rows: Vec<EstimateRow> = project
         .cost_lines
         .iter()
-        .map(|l| EstimateRow { label: l.label.clone(), detail: l.detail.clone(), cost: l.quantity * l.rate })
+        .map(|l| EstimateRow {
+            label: l.label.clone(),
+            detail: l.detail.clone(),
+            cost: l.quantity * l.rate,
+        })
         .collect();
     let kwh = project.kwh.unwrap_or(0.0);
     if kwh > 0.0 {
@@ -76,14 +80,22 @@ pub fn price(project: &Project, pricing: &Pricing) -> Estimate {
     // Always emitted; the renderer hides ₹0 rows by one general rule.
     rows.push(EstimateRow {
         label: "Labor".into(),
-        detail: format!("{:.1} h @ {}/h", project.labor_hours, format_inr(pricing.labor_rate, "₹")),
+        detail: format!(
+            "{:.1} h @ {}/h",
+            project.labor_hours,
+            format_inr(pricing.labor_rate, "₹")
+        ),
         cost: project.labor_hours * pricing.labor_rate,
     });
     let base_cost: f64 = rows.iter().map(|r| r.cost).sum();
     // Margin once, from the base; GST on the margined amount.
     let margin_amount = base_cost * pricing.margin_percent / 100.0;
     let after_margin = base_cost + margin_amount;
-    let gst_amount = if pricing.gst_enabled { after_margin * pricing.gst_rate_percent / 100.0 } else { 0.0 };
+    let gst_amount = if pricing.gst_enabled {
+        after_margin * pricing.gst_rate_percent / 100.0
+    } else {
+        0.0
+    };
     Estimate {
         rows,
         base_cost,
@@ -109,7 +121,7 @@ fn energy_rows(kwh: f64, electricity: &ElectricityPricing) -> Vec<EstimateRow> {
         ElectricityMode::Flat => {
             let rate = electricity.flat_rate_per_kwh;
             vec![energy_row(kwh, rate, kwh * rate)]
-        },
+        }
         ElectricityMode::Slabs => walk_slabs(kwh, &electricity.slabs)
             .iter()
             .map(|t| energy_row(t.units, t.rate, t.cost))

@@ -25,7 +25,7 @@ Existing calculators stop at filament weight. OmniCost models the costs that act
 
 ## Installation
 
-Requires the [Rust toolchain](https://rustup.rs) (1.70+).
+Requires the [Rust toolchain](https://rustup.rs) (1.88+).
 
 ```sh
 git clone https://github.com/deshmukhmayur/omnicost.git
@@ -136,9 +136,10 @@ OmniCost never panics. Errors exit with code `2` (bad input/config) or `1` (runt
 ## Development
 
 ```sh
-cargo test        # unit + config + integration suites
-cargo clippy      # lint
+./scripts/gate.sh   # format check, clippy with warnings denied, all tests
 ```
+
+CI runs the same script on every PR, and also lints the workflow files with `actionlint`. The Rust version is pinned in `rust-toolchain.toml`; rustup installs it on first use.
 
 ## Roadmap
 

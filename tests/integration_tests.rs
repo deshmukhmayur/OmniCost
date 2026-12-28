@@ -1,11 +1,7 @@
 use std::process::Command;
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "omnicost-it-{}-{}",
-        name,
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("omnicost-it-{}-{}", name, std::process::id()));
     fs_err::create_dir_all(&dir);
     dir
 }
@@ -61,7 +57,11 @@ fn calculate_print3d_happy_path() {
     let dir = temp_dir("happy");
     let (code, stdout, stderr) = run(&dir, CALC_ARGS);
     assert_eq!(code, 0, "stderr: {}", stderr);
-    assert!(stderr.contains("Created default config"), "stderr: {}", stderr);
+    assert!(
+        stderr.contains("Created default config"),
+        "stderr: {}",
+        stderr
+    );
     assert!(stdout.contains("OmniCost — 3D Print Estimate"));
     assert!(stdout.contains("Material") && stdout.contains("85 g @ ₹1,200.00/kg"));
     assert!(stdout.contains("₹102.00"));
@@ -77,7 +77,16 @@ fn calculate_print3d_happy_path() {
 #[test]
 fn negative_weight_exit_2() {
     let dir = temp_dir("negweight");
-    let (code, _, stderr) = run(&dir, &["calculate", "3d-print", "--weight-grams=-5", "--time-hours", "4.5"]);
+    let (code, _, stderr) = run(
+        &dir,
+        &[
+            "calculate",
+            "3d-print",
+            "--weight-grams=-5",
+            "--time-hours",
+            "4.5",
+        ],
+    );
     assert_eq!(code, 2);
     assert!(stderr.contains("positive"), "stderr: {}", stderr);
     std::fs::remove_dir_all(&dir).ok();
@@ -86,7 +95,17 @@ fn negative_weight_exit_2() {
 #[test]
 fn zero_time_exit_2() {
     let dir = temp_dir("zerotime");
-    let (code, _, stderr) = run(&dir, &["calculate", "3d-print", "--weight-grams", "85", "--time-hours", "0"]);
+    let (code, _, stderr) = run(
+        &dir,
+        &[
+            "calculate",
+            "3d-print",
+            "--weight-grams",
+            "85",
+            "--time-hours",
+            "0",
+        ],
+    );
     assert_eq!(code, 2);
     assert!(stderr.contains("positive"), "stderr: {}", stderr);
     std::fs::remove_dir_all(&dir).ok();
@@ -105,7 +124,17 @@ fn config_show_prints_resolved_config() {
 #[test]
 fn config_set_electricity_persists() {
     let dir = temp_dir("setelec");
-    let (code, _, stderr) = run(&dir, &["config", "set-electricity", "--rate", "10.25", "--mode", "slabs"]);
+    let (code, _, stderr) = run(
+        &dir,
+        &[
+            "config",
+            "set-electricity",
+            "--rate",
+            "10.25",
+            "--mode",
+            "slabs",
+        ],
+    );
     assert_eq!(code, 0, "stderr: {}", stderr);
     let saved = std::fs::read_to_string(dir.join("config.json")).unwrap();
     assert!(saved.contains("\"flat_rate_per_kwh\": 10.25"));
@@ -135,13 +164,31 @@ fn zero_cost_rows_are_hidden() {
     let dir = temp_dir("zerorows");
     let (code, stdout, stderr) = run(
         &dir,
-        &["calculate", "3d-print", "--weight-grams", "85", "--time-hours", "4.5",
-          "--spool-cost", "1200", "--power-watts", "150"],
+        &[
+            "calculate",
+            "3d-print",
+            "--weight-grams",
+            "85",
+            "--time-hours",
+            "4.5",
+            "--spool-cost",
+            "1200",
+            "--power-watts",
+            "150",
+        ],
     );
     assert_eq!(code, 0, "stderr: {}", stderr);
     assert!(stdout.lines().any(|l| l.starts_with("Material")));
     assert!(stdout.lines().any(|l| l.starts_with("Energy")));
-    assert!(!stdout.lines().any(|l| l.starts_with("Wear")), "stdout:\n{}", stdout);
-    assert!(!stdout.lines().any(|l| l.starts_with("Labor")), "stdout:\n{}", stdout);
+    assert!(
+        !stdout.lines().any(|l| l.starts_with("Wear")),
+        "stdout:\n{}",
+        stdout
+    );
+    assert!(
+        !stdout.lines().any(|l| l.starts_with("Labor")),
+        "stdout:\n{}",
+        stdout
+    );
     std::fs::remove_dir_all(&dir).ok();
 }

@@ -79,13 +79,29 @@ pub fn default_config() -> Config {
             mode: "flat".to_string(),
             flat_rate_per_kwh: 8.50,
             msedcl_slabs: vec![
-                Slab { min_units: 0.0, max_units: Some(100.0), rate: 5.50 },
-                Slab { min_units: 101.0, max_units: Some(300.0), rate: 8.90 },
-                Slab { min_units: 301.0, max_units: None, rate: 12.50 },
+                Slab {
+                    min_units: 0.0,
+                    max_units: Some(100.0),
+                    rate: 5.50,
+                },
+                Slab {
+                    min_units: 101.0,
+                    max_units: Some(300.0),
+                    rate: 8.90,
+                },
+                Slab {
+                    min_units: 301.0,
+                    max_units: None,
+                    rate: 12.50,
+                },
             ],
         },
-        labor: LaborConfig { default_rate: 200.0 },
-        margin: MarginConfig { default_percent: 0.0 },
+        labor: LaborConfig {
+            default_rate: 200.0,
+        },
+        margin: MarginConfig {
+            default_percent: 0.0,
+        },
         profiles: Profiles {
             printers: vec![PrinterProfile {
                 name: "Ender-3 V2".to_string(),
@@ -139,8 +155,7 @@ pub fn save(config: &Config, path: &Path) -> Result<(), OmniError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let raw = serde_json::to_string_pretty(config)
-        .map_err(|e| OmniError::Io(e.to_string()))?;
+    let raw = serde_json::to_string_pretty(config).map_err(|e| OmniError::Io(e.to_string()))?;
     std::fs::write(path, raw + "\n")?;
     Ok(())
 }
@@ -156,13 +171,19 @@ pub fn validate(config: &Config) -> Result<(), OmniError> {
         return Err(OmniError::InvalidConfig("symbol must not be empty".into()));
     }
     if config.tax.gst_rate_percent < 0.0 {
-        return Err(OmniError::InvalidConfig("tax.gst_rate_percent must be >= 0".into()));
+        return Err(OmniError::InvalidConfig(
+            "tax.gst_rate_percent must be >= 0".into(),
+        ));
     }
     if config.labor.default_rate < 0.0 {
-        return Err(OmniError::InvalidConfig("labor.default_rate must be >= 0".into()));
+        return Err(OmniError::InvalidConfig(
+            "labor.default_rate must be >= 0".into(),
+        ));
     }
     if config.margin.default_percent < 0.0 {
-        return Err(OmniError::InvalidConfig("margin.default_percent must be >= 0".into()));
+        return Err(OmniError::InvalidConfig(
+            "margin.default_percent must be >= 0".into(),
+        ));
     }
     if config.electricity.flat_rate_per_kwh < 0.0 {
         return Err(OmniError::InvalidConfig(
@@ -202,13 +223,13 @@ pub fn validate_slabs(slabs: &[Slab]) -> Result<(), OmniError> {
                 i, slab.min_units
             )));
         }
-        if let Some(max) = slab.max_units {
-            if max <= slab.min_units {
-                return Err(OmniError::InvalidConfig(format!(
-                    "msedcl_slabs[{}]: max_units ({}) must be greater than min_units ({})",
-                    i, max, slab.min_units
-                )));
-            }
+        if let Some(max) = slab.max_units
+            && max <= slab.min_units
+        {
+            return Err(OmniError::InvalidConfig(format!(
+                "msedcl_slabs[{}]: max_units ({}) must be greater than min_units ({})",
+                i, max, slab.min_units
+            )));
         }
         if let Some(pm) = prev_max {
             if slab.min_units != pm + 1.0 {
