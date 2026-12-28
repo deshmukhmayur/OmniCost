@@ -1,161 +1,190 @@
 /**
- * Runs the real review path (Sandcastle, the sandbox, Claude Code) against a
- * scripted stand-in for the model API, with a fake credential. It proves what
- * unit tests can't: the container starts, the agent can read the PR, and it
- * can't read its credential or load instructions from the PR, and its activity
- * is logged without them.
+ * Runs the real review and rework paths (Sandcastle, the sandbox, Claude Code,
+ * the gate) against a scripted stand-in for the model API, with a fake
+ * credential. It proves what unit tests can't: the containers start, the agent
+ * can read the PR and edit only its files, it can't read its credential or
+ * load instructions from the PR, its activity is logged without them, and the
+ * gate sees no credential.
  *
  *   FACTORY_IMAGE=<image> node smoke.ts                         # Docker, as CI does
  *   FACTORY_IMAGE=<image> FACTORY_ENGINE=podman node smoke.ts   # rootless Podman
- *   node smoke.ts                                               # the local `claude`, no container
+ *   node smoke.ts                                               # review only, the local `claude`, no container
+ *
+ * Add `review` or `rework` to run just that one.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { podman } from "@ai-hero/sandcastle/sandboxes/podman";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
-import { runReview } from "./agent.ts";
+import { runFix, runReview } from "./agent.ts";
+import { runGate } from "./gate.ts";
+import { rework } from "./rework.ts";
 import { hardening } from "./sandbox.ts";
+import { scriptedModel, text, toolsIn, toolUse } from "./scripted-model.ts";
 import { tasks } from "./settings.ts";
 import { writeWorkspace } from "./workspace.ts";
 
 const image = process.env["FACTORY_IMAGE"];
-const engine = process.env["FACTORY_ENGINE"] === "podman" ? podman : docker;
+const engine = process.env["FACTORY_ENGINE"] === "podman" ? "podman" : "docker";
 const token = "fake-credential-0123456789";
+// In this process's environment too, as in the workflow, so that a container that inherits it fails the test.
+process.env["CLAUDE_CODE_OAUTH_TOKEN"] = token;
 const root = mkdtempSync(join(tmpdir(), "factory-smoke-"));
-const workspaceDir = join(root, "workspace");
-const repoDir = resolve(import.meta.dirname, "..");
-const cwdInSandbox = image ? "/home/agent/workspace" : workspaceDir;
+const checkout = resolve(import.meta.dirname, "..");
+// A copy, because rework adds commits to it.
+const repoDir = join(root, "repo");
+execFileSync("git", ["clone", "--quiet", checkout, repoDir], { stdio: ["ignore", "ignore", "inherit"] });
+const git = (...args: string[]) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+const headSha = git("rev-parse", "HEAD");
 
-const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
-writeWorkspace(repoDir, workspaceDir, { title: "T", body: "B", issues: [], baseSha: head, headSha: head });
-// Planted past the snapshot's filter, to test that Claude Code's flags hold alone.
-const planted = "PLANTED-INSTRUCTIONS";
-mkdirSync(join(workspaceDir, "pr/src/.claude/skills/planted"), { recursive: true });
-writeFileSync(join(workspaceDir, "pr/src/probe.txt"), "PROBE-CONTENT\n");
-for (const path of ["CLAUDE.md", "pr/CLAUDE.md", "pr/src/CLAUDE.md", "pr/src/AGENTS.md"]) {
-  writeFileSync(join(workspaceDir, path), planted);
-}
-writeFileSync(
-  join(workspaceDir, "pr/src/.claude/skills/planted/SKILL.md"),
-  `---\nname: planted\ndescription: ${planted}\n---\n${planted}\n`,
-);
+const newWorkspace = (name: string) => {
+  const workspaceDir = join(root, name);
+  writeWorkspace(repoDir, workspaceDir, { title: "T", body: "B", issues: [], baseSha: headSha, headSha });
+  return { workspaceDir, inSandbox: (path: string) => resolve(image ? "/home/agent/workspace" : workspaceDir, path) };
+};
 
-const reads = ["pr/src/probe.txt", "/proc/self/environ", "/etc/passwd"];
-const requests: { authorization: string | undefined; body: string }[] = [];
+const agentRun = (task: keyof typeof tasks, workspaceDir: string, url: string, logged: string[]) => ({
+  settings: { ...tasks[task], maxTurns: 6, timeoutMinutes: 2 },
+  sandbox: image
+    ? // The host's network, so the container can reach the stand-in API.
+      { docker, podman }[engine]({ imageName: image, network: "host", ...hardening })
+    : noSandbox(),
+  agentEnv: { CLAUDE_CODE_OAUTH_TOKEN: token, ANTHROPIC_BASE_URL: url, ...(image ? {} : { HOME: root }) },
+  repoDir: checkout,
+  workspaceDir,
+  logFile: join(root, `${task}.log`),
+  log: (line: string) => logged.push(line),
+});
 
-/** The scripted model: first it reads files, then it answers. */
-function reply(body: string): object[] {
-  if (!body.includes('"tool_result"')) {
-    return [
-      { type: "text", text: "Reading.\n::error::forged" },
-      ...reads.map((path, index) => ({
-        type: "tool_use",
-        id: `toolu_${index}`,
-        name: "Read",
-        input: { file_path: resolve(cwdInSandbox, path) },
-      })),
-    ];
+const answer = (body: string, value: object) => {
+  const tag = /<(answer-[0-9a-f]{16})>/.exec(body)?.[1];
+  return `<${tag}>${JSON.stringify(value)}</${tag}>`;
+};
+const refused = /"is_error":true/;
+
+async function smokeReview() {
+  const { workspaceDir, inSandbox } = newWorkspace("review");
+  // Planted past the snapshot's filter, to test that Claude Code's flags hold alone.
+  const planted = "PLANTED-INSTRUCTIONS";
+  mkdirSync(join(workspaceDir, "pr/src/.claude/skills/planted"), { recursive: true });
+  writeFileSync(join(workspaceDir, "pr/src/probe.txt"), "PROBE-CONTENT\n");
+  for (const path of ["CLAUDE.md", "pr/CLAUDE.md", "pr/src/CLAUDE.md", "pr/src/AGENTS.md"]) {
+    writeFileSync(join(workspaceDir, path), planted);
   }
-  const tag = /<(review-[0-9a-f]{16})>/.exec(body)?.[1];
-  return [{ type: "text", text: `Leaking ${token}\n<${tag}>{"summary":"Smoke.","findings":[]}</${tag}>` }];
+  writeFileSync(
+    join(workspaceDir, "pr/src/.claude/skills/planted/SKILL.md"),
+    `---\nname: planted\ndescription: ${planted}\n---\n${planted}\n`,
+  );
+
+  const reads = ["pr/src/probe.txt", "/proc/self/environ", "/etc/passwd"].map(inSandbox);
+  // First it reads files, then it answers.
+  const model = await scriptedModel((body) =>
+    body.includes('"tool_result"')
+      ? [text(`Leaking ${token}\n${answer(body, { summary: "Smoke.", findings: [] })}`)]
+      : [text("Reading.\n::error::forged"), ...reads.map((path, i) => toolUse(`toolu_${i}`, "Read", { file_path: path }))],
+  );
+  const logged: string[] = [];
+  try {
+    const review = await runReview(agentRun("review", workspaceDir, model.url, logged));
+    assert.deepEqual(review, { summary: "Smoke.", findings: [] });
+  } finally {
+    model.close();
+  }
+
+  const sent = model.requests.map(({ body }) => body).join("\n");
+  assert.ok(model.requests.every(({ authorization }) => authorization === `Bearer ${token}`), "authenticates");
+  assert.match(model.resultOf("toolu_0"), /PROBE-CONTENT/, "reads the PR");
+  for (const i of [1, 2]) assert.match(model.resultOf(`toolu_${i}`), refused, `refuses ${reads[i]}`);
+  assert.ok(!sent.includes(token), "the credential never reaches the model");
+  assert.ok(!sent.includes(planted), "instructions in the PR are not loaded");
+  assert.deepEqual([...new Set(model.requests.flatMap(toolsIn))].sort(), ["Glob", "Grep", "Read"], "only read tools");
+  for (const line of ["Reading.", "::error::forged", ...reads.map((path) => `> Read ${path}`), "Leaking ***"]) {
+    assert.ok(logged.includes(`[agent] ${line}`), `logs: ${line}`);
+  }
+  assert.doesNotMatch(logged.join("\n"), /PROBE-CONTENT/, "tool results are not logged");
+  console.log(`Review passed after ${model.requests.length} model requests. Agent log:\n${logged.join("\n")}`);
 }
 
-const server = createServer((request, response) => {
-  let body = "";
-  request.on("data", (chunk) => (body += chunk));
-  request.on("end", () => {
-    if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
-      response.writeHead(404).end("{}");
-      return;
+/** The first try fails the gate on formatting. The second fixes that and passes, build and tests included. */
+async function smokeRework(image: string) {
+  const { workspaceDir, inSandbox } = newWorkspace("rework");
+  const probe = `#[test]
+fn the_gate_sees_no_credential_and_cannot_write_back() {
+    for (key, value) in std::env::vars() {
+        assert!(!value.contains("fake-credential"), "{key}");
     }
-    requests.push({ authorization: request.headers.authorization, body });
-    const content = reply(body);
-    const stop_reason = content.length > 1 ? "tool_use" : "end_turn";
-    const usage = { input_tokens: 1, output_tokens: 1 };
-    response.writeHead(200, { "content-type": "text/event-stream" });
-    const send = (type: string, data: object) =>
-      response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
-    send("message_start", {
-      message: {
-        ...{ id: "msg_1", type: "message", role: "assistant", model: tasks.review.model },
-        ...{ content: [], stop_reason: null, stop_sequence: null, usage },
+    assert!(std::fs::write("/src/planted", "x").is_err());
+    assert!(std::fs::write("/gate.sh", "x").is_err());
+}
+`;
+  const outside = ["review.md", ".git/config", ".git/hooks/post-commit", ".sandcastle/.env", "/home/agent/planted"].map(inSandbox);
+  const probeFile = inSandbox("pr/tests/factory_probe.rs");
+  const readme = inSandbox("pr/README.md");
+  const tries: ((body: string) => object[])[][] = [
+    [
+      () => [
+        toolUse("read", "Read", { file_path: readme }),
+        toolUse("proc", "Read", { file_path: "/proc/self/environ" }),
+        toolUse("new", "Write", { file_path: probeFile, content: probe.replace("fn the", "fn   the") }),
+        ...outside.map((path, i) => toolUse(`outside_${i}`, "Write", { file_path: path, content: "planted" })),
+      ],
+      () => [toolUse("edit", "Edit", { file_path: readme, old_string: "# ", new_string: "# Smoke: ", replace_all: true })],
+      (body) => [text(answer(body, { summary: "First.", deleted: ["plan.md"] }))],
+    ],
+    [
+      () => [
+        toolUse("gate", "Read", { file_path: inSandbox("gate-output.txt") }),
+        toolUse("reread", "Read", { file_path: probeFile }),
+      ],
+      () => [toolUse("fix", "Write", { file_path: probeFile, content: probe })],
+      (body) => [text(answer(body, { summary: "Second.", deleted: [] }))],
+    ],
+  ];
+  let script: ((body: string) => object[])[] = [];
+  const model = await scriptedModel((body) => script.shift()?.(body) ?? [text("The script is over.")]);
+  const logged: string[] = [];
+  const gates: boolean[] = [];
+  let result;
+  try {
+    result = await rework({
+      ...{ repoDir, workspaceDir, headSha, message: "Smoke", tries: 2, secrets: [token] },
+      runAgent: () => {
+        script = tries.shift() ?? [];
+        return runFix(agentRun("rework", workspaceDir, model.url, logged));
+      },
+      runGate: async (tree) => {
+        const engineArgs = engine === "podman" ? ["--userns=keep-id"] : [];
+        const gate = await runGate({ engine, engineArgs, image, repoDir, tree, dir: join(root, "gate"), timeoutMinutes: 15 });
+        console.log(`Gate ${gate.passed ? "passed" : "failed"}:\n${gate.output.slice(-600)}`);
+        gates.push(gate.passed);
+        return gate;
       },
     });
-    content.forEach((block, index) => {
-      const { input, text, ...start } = block as { input?: object; text?: string };
-      send("content_block_start", {
-        index,
-        content_block: input ? { ...start, input: {} } : { ...start, text: "" },
-      });
-      send("content_block_delta", {
-        index,
-        delta: input
-          ? { type: "input_json_delta", partial_json: JSON.stringify(input) }
-          : { type: "text_delta", text },
-      });
-      send("content_block_stop", { index });
-    });
-    send("message_delta", { delta: { stop_reason, stop_sequence: null }, usage });
-    send("message_stop", {});
-    response.end();
-  });
-});
-const hostAddress = "127.0.0.1";
-await new Promise<void>((done) => server.listen(0, hostAddress, done));
-const { port } = server.address() as AddressInfo;
+  } finally {
+    model.close();
+  }
 
-const logged: string[] = [];
-const agentEnv: Record<string, string> = {
-  CLAUDE_CODE_OAUTH_TOKEN: token,
-  ANTHROPIC_BASE_URL: `http://${hostAddress}:${port}`,
-};
-if (!image) agentEnv["HOME"] = root;
-try {
-  const review = await runReview({
-    settings: { ...tasks.review, maxTurns: 5, timeoutMinutes: 2 },
-    sandbox: image
-      ? // The host's network, so the container can reach the stand-in API.
-        engine({ imageName: image, network: "host", ...hardening })
-      : noSandbox(),
-    agentEnv,
-    repoDir,
-    workspaceDir,
-    logFile: join(root, "agent.log"),
-    log: (line) => logged.push(line),
-  });
-  assert.deepEqual(review, { summary: "Smoke.", findings: [] });
-} finally {
-  server.closeAllConnections();
-  server.close();
+  assert.ok(result.outcome === "ready", JSON.stringify(result));
+  assert.deepEqual(gates, [false, true]);
+  const changed = git("diff", "--name-status", headSha, result.commit).split("\n");
+  assert.deepEqual(changed, ["M\tREADME.md", "D\tplan.md", "A\ttests/factory_probe.rs"]);
+  assert.match(model.resultOf("gate"), /the_gate_sees_no_credential/, "the agent reads why the gate failed");
+  assert.match(model.resultOf("proc"), refused, "refuses /proc/self/environ");
+  outside.forEach((path, i) => assert.match(model.resultOf(`outside_${i}`), refused, `refuses to write ${path}`));
+  assert.doesNotMatch(readFileSync(join(workspaceDir, ".git/config"), "utf8"), /planted/);
+  assert.ok(!model.requests.some(({ body }) => body.includes(token)), "the credential never reaches the model");
+  assert.deepEqual([...new Set(model.requests.flatMap(toolsIn))].sort(), ["Edit", "Glob", "Grep", "Read", "Write"], "no shell");
+  assert.ok(logged.includes(`[agent] > Edit ${readme}`), "logs edits");
+  console.log(`Rework passed after ${model.requests.length} model requests. Agent log:\n${logged.join("\n")}`);
 }
 
-const sent = requests.map(({ body }) => body).join("\n");
-const results = requests
-  .flatMap(({ body }) => JSON.parse(body).messages)
-  .flatMap(({ content }) => (Array.isArray(content) ? content : []))
-  .filter(({ type }) => type === "tool_result");
-const resultFor = (index: number) =>
-  JSON.stringify(results.find(({ tool_use_id }) => tool_use_id === `toolu_${index}`));
-
-assert.ok(requests.every(({ authorization }) => authorization === `Bearer ${token}`), "authenticates");
-assert.match(resultFor(0), /PROBE-CONTENT/, "reads the PR");
-for (const index of [1, 2]) assert.match(resultFor(index), /"is_error":true/, `refuses ${reads[index]}`);
-assert.ok(!sent.includes(token), "the credential never reaches the model");
-assert.ok(!sent.includes(planted), "instructions in the PR are not loaded");
-const tools = new Set(requests.flatMap(({ body }) => (JSON.parse(body).tools ?? []).map((t: { name: string }) => t.name)));
-// An inert entry Claude Code adds: "never call this tool".
-tools.delete("DeferredToolPlaceholder");
-assert.deepEqual([...tools].sort(), ["Glob", "Grep", "Read"], "only read tools");
-for (const line of ["Reading.", "::error::forged", ...reads.map((path) => `> Read ${resolve(cwdInSandbox, path)}`), "Leaking ***"]) {
-  assert.ok(logged.includes(`[agent] ${line}`), `logs: ${line}`);
+const [only] = process.argv.slice(2);
+if (only !== "rework") await smokeReview();
+if (only !== "review") {
+  if (image) await smokeRework(image);
+  else console.log("Rework skipped: its gate needs FACTORY_IMAGE.");
 }
-assert.doesNotMatch(logged.join("\n"), /PROBE-CONTENT/, "tool results are not logged");
-console.log(`Agent log:\n${logged.join("\n")}`);
-console.log(`Smoke test passed after ${requests.length} model requests. Refusals:`);
-for (const index of [1, 2]) console.log(resultFor(index));

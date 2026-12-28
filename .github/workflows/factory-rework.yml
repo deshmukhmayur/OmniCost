@@ -1,0 +1,107 @@
+name: Factory rework
+run-name: "Factory rework of #${{ inputs.pr }}"
+
+# A failed review dispatches this on `main`, so the workflow and everything the
+# job checks out come from there. The PR's code only ever runs inside the gate's
+# container (factory/gate.ts): never add a step that runs, builds or installs
+# from the PR.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the PR whose failed review to work on
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  rework-pr:
+    # The same group as the review's, so that one run at a time acts on a PR.
+    concurrency:
+      group: factory-pr-${{ inputs.pr }}
+      queue: max
+    runs-on: ubuntu-24.04
+    # Covers every try in factory/settings.ts: 3 x (15 + 8) minutes, and setup.
+    timeout-minutes: 80
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: write
+    env:
+      FACTORY_IMAGE: omnicost-factory
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Decide and gather the PR
+        id: prepare
+        run: node factory/prepare-rework.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_IS_SET_UP: ${{ vars.FACTORY_APP_CLIENT_ID != '' && secrets.FACTORY_APP_PRIVATE_KEY != '' }}
+      - name: Install Sandcastle
+        if: steps.prepare.outputs.rework == 'true'
+        run: npm ci --prefix factory --ignore-scripts --omit=dev
+      - name: Build the agent image
+        if: steps.prepare.outputs.rework == 'true'
+        run: docker build -f factory/Dockerfile --build-arg AGENT_UID="$(id -u)" --build-arg AGENT_GID="$(id -g)" -t "$FACTORY_IMAGE" .
+      # The agent's credential, the App's key, its token and the GitHub token
+      # are never in the same step.
+      - name: Run the agent and the gate
+        id: agent
+        if: steps.prepare.outputs.rework == 'true'
+        run: node factory/run-rework.ts
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      # Without `owner` or `repositories`, the token is for this repository only.
+      - name: Get a token that can only push
+        id: app
+        if: steps.agent.outputs.push == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Push the commit
+        if: steps.agent.outputs.push == 'true'
+        run: node factory/push-rework.ts
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+      - name: Report and ask for another review
+        if: steps.prepare.outputs.rework == 'true'
+        run: node factory/publish-rework.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # A job of its own, because one killed at its time limit can't be relied on
+  # to run another step. It has no agent and no secret.
+  report-failure:
+    needs: rework-pr
+    if: always() && (needs.rework-pr.result == 'failure' || needs.rework-pr.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Say on the PR that the run failed
+        run: node factory/report-rework-failure.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
