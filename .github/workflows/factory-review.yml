@@ -32,6 +32,12 @@ jobs:
     concurrency:
       group: factory-pr-${{ github.event.pull_request.number || inputs.pr }}
       queue: max
+    # Holds the secrets, and only lets in runs on `main`; `pull_request_target`
+    # counts as one. Naming it here gives a job every secret in it, so only jobs
+    # that need one do. `deployment: false` keeps deployment entries off the PR.
+    environment:
+      name: factory
+      deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
