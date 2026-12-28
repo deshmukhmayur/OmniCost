@@ -112,6 +112,47 @@ fn zero_time_exit_2() {
 }
 
 #[test]
+fn invalid_slab_error_names_the_slab_and_reason() {
+    let dir = temp_dir("badslab");
+    let mut cfg = omnicost::config::default_config();
+    cfg.electricity.msedcl_slabs[0].max_units = Some(0.0);
+    omnicost::config::save(&cfg, &dir.join("config.json")).unwrap();
+    let (code, _, stderr) = run(&dir, &["config", "show"]);
+    assert_eq!(code, 2, "stderr: {}", stderr);
+    assert!(
+        stderr.contains("msedcl_slabs[0]: max_units (0) must be greater than min_units (0)"),
+        "stderr: {}",
+        stderr
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn malformed_json_error_shows_the_parse_error() {
+    let dir = temp_dir("badjson");
+    std::fs::write(dir.join("config.json"), "{ not json").unwrap();
+    let (code, _, stderr) = run(&dir, &["config", "show"]);
+    assert_eq!(code, 2, "stderr: {}", stderr);
+    assert!(
+        stderr.contains("key must be a string at line 1 column 3"),
+        "stderr: {}",
+        stderr
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn missing_setting_is_not_reported_as_invalid_json() {
+    let dir = temp_dir("missingfield");
+    std::fs::write(dir.join("config.json"), "{}").unwrap();
+    let (code, _, stderr) = run(&dir, &["config", "show"]);
+    assert_eq!(code, 2, "stderr: {}", stderr);
+    assert!(stderr.contains("missing field"), "stderr: {}", stderr);
+    assert!(!stderr.contains("not valid JSON"), "stderr: {}", stderr);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn config_show_prints_resolved_config() {
     let dir = temp_dir("show");
     let (code, stdout, _) = run(&dir, &["config", "show"]);

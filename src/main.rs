@@ -108,7 +108,7 @@ fn main() {
             .downcast_ref::<OmniError>()
             .map(|e| e.exit_code())
             .unwrap_or(1);
-        eprintln!("omnicost: {}", err);
+        eprintln!("omnicost: {:#}", err);
         std::process::exit(code);
     }
 }

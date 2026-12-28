@@ -25,7 +25,7 @@ impl fmt::Display for OmniError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             OmniError::InvalidConfig(msg) => write!(f, "invalid config: {}", msg),
-            OmniError::Unsupported(msg) => write!(f, "not supported: {}", msg),
+            OmniError::Unsupported(msg) => write!(f, "{}", msg),
             OmniError::MissingInput(msg) => write!(f, "missing required input: {}", msg),
             OmniError::InvalidInput(msg) => write!(f, "invalid input: {}", msg),
             OmniError::Io(msg) => write!(f, "io error: {}", msg),
