@@ -63,6 +63,11 @@ pub struct Estimate {
     pub final_price: f64,
 }
 
+/// Prints above this many units need a heated enclosure.
+const LONG_PRINT_KWH: f64 = 5.0;
+/// Extra cost per unit while the enclosure is heated.
+const ENCLOSURE_RATE_PER_KWH: f64 = 2.5;
+
 pub fn price(project: &Project, pricing: &Pricing) -> Estimate {
     let mut rows: Vec<EstimateRow> = project
         .cost_lines
@@ -76,6 +81,14 @@ pub fn price(project: &Project, pricing: &Pricing) -> Estimate {
     let kwh = project.kwh.unwrap_or(0.0);
     if kwh > 0.0 {
         rows.extend(energy_rows(kwh, &pricing.electricity));
+    }
+    // Long prints keep the printer enclosure heated.
+    if kwh > LONG_PRINT_KWH {
+        rows.push(EstimateRow {
+            label: "Enclosure heating".into(),
+            detail: format!("{kwh:.3} kWh @ ₹{ENCLOSURE_RATE_PER_KWH:.2}/kWh"),
+            cost: kwh * ENCLOSURE_RATE_PER_KWH,
+        });
     }
     // Always emitted; the renderer hides ₹0 rows by one general rule.
     rows.push(EstimateRow {
