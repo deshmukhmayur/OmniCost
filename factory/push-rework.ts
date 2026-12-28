@@ -8,7 +8,7 @@ import type { ReworkEnd } from "./rework-comment.ts";
 const result = readRework();
 if (result.outcome !== "ready") throw new Error(`There is no commit to push: ${result.outcome}`);
 const { headSha, headRef } = readPrRef();
-const { summary, commit } = result;
+const { summary, commit, description } = result;
 const outcome = pushCommit({
   repoDir,
   remote: `${env("GITHUB_SERVER_URL")}/${env("GITHUB_REPOSITORY")}.git`,
@@ -17,5 +17,5 @@ const outcome = pushCommit({
   commit,
   token: env("APP_TOKEN"),
 });
-const end: ReworkEnd = outcome === "pushed" ? { outcome, summary, commit } : { outcome };
+const end: ReworkEnd = outcome === "pushed" ? { outcome, summary, commit, description } : { outcome };
 writeFileSync(reworkFile, JSON.stringify(end));

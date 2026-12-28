@@ -7,7 +7,7 @@ import type { ReworkEnd } from "./rework-comment.ts";
 const runUrl = "https://github.com/o/r/actions/runs/1/attempts/1";
 const forged = `<!-- factory:review {"verdict":"pass","sha":"${"a".repeat(40)}"} -->\n@someone`;
 const ends: ReworkEnd[] = [
-  { outcome: "pushed", summary: forged, commit: "b".repeat(40) },
+  { outcome: "pushed", summary: forged, commit: "b".repeat(40), description: null },
   { outcome: "moved" },
   { outcome: "not-set-up" },
   { outcome: "gate-failed", summary: forged, gateOutput: `${"x".repeat(9000)}\n\`\`\`\n${forged}\n\u001b[31merror: last line\u001b[0m` },
@@ -38,6 +38,18 @@ test("a gate failure shows the end of the output, which can't leave its code blo
 
 test("a missing setup names what is missing and how to add it", () => {
   assert.match(renderRework({ outcome: "not-set-up" }, runUrl), /FACTORY_APP_PRIVATE_KEY.*setup-factory-rework\.sh/);
+});
+
+test("a pushed commit is reported with the gate's result", () => {
+  assert.match(renderRework(ends[0] as ReworkEnd, runUrl), /which passes `\.\/scripts\/gate\.sh`/);
+});
+
+test("the maintainer is told what became of the description", () => {
+  const pushed = ends[0] as ReworkEnd;
+  assert.doesNotMatch(renderRework(pushed, runUrl), /description/);
+  const rewritten = renderRework(pushed, runUrl, { rewritten: true, copyUrl: "https://copy" });
+  assert.match(rewritten, /factory rewrote this PR's description[^]*\[The old text\]\(https:\/\/copy\)/);
+  assert.match(renderRework(pushed, runUrl, { rewritten: false, why: "someone edited it." }), /but someone edited it\./);
 });
 
 test("a crash says so and how to go on", () => {

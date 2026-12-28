@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parseFix, rework } from "./rework.ts";
+import { DESCRIPTION_FILE, parseFix, rework } from "./rework.ts";
 import type { Fix } from "./rework.ts";
 import { writeSnapshot } from "./snapshot.ts";
 import { scratchRepo, write } from "./scratch-repo.ts";
 
 const files = { "src/a.rs": "bad\n", "src/b.rs": "b\n", "AGENTS.md": "rules\n", ".gitignore": "/target\n" };
+const description = "Adds a.\r\n\r\nCloses #9";
 const passes = async () => ({ passed: true, output: "" });
 
 /** Runs rework on a small PR, with a stand-in agent that edits `pr/` directly. */
@@ -19,11 +20,13 @@ async function attempt(options: {
   const repo = options.repo ?? scratchRepo(files);
   const workspaceDir = join(repo.root, "workspace");
   writeSnapshot(repo.repoDir, repo.headSha, join(workspaceDir, "pr"));
+  writeFileSync(join(workspaceDir, DESCRIPTION_FILE), description);
   let turns = 0;
   const result = await rework({
     repoDir: repo.repoDir,
     workspaceDir,
     headSha: repo.headSha,
+    description,
     message: "Fix it",
     tries: 3,
     secrets: ["the-credential"],
@@ -175,5 +178,43 @@ test("the agent's answer must be a summary and a list of paths", () => {
   assert.deepEqual(parseFix({ summary: "x", deleted: ["a"] }), { summary: "x", deleted: ["a"] });
   for (const bad of [null, {}, { summary: "x" }, { summary: "", deleted: [] }, { summary: "x", deleted: [1] }]) {
     assert.throws(() => parseFix(bad), JSON.stringify(bad));
+  }
+});
+
+/** An edit that fixes the code and rewrites the description. */
+const describe = (text: string) => (pr: string, turn: number, workspaceDir: string) => {
+  write(pr, { "src/a.rs": `try ${turn}\n` });
+  if (turn === 1) writeFileSync(join(workspaceDir, DESCRIPTION_FILE), text);
+};
+
+test("a new description goes with the commit, even if a later try got it past the gate", async () => {
+  let runs = 0;
+  const { result } = await attempt({
+    edit: describe("Adds b.\n\nCloses #9\n"),
+    gate: async () => ({ passed: ++runs === 2, output: "" }),
+  });
+  assert.ok(result.outcome === "ready");
+  assert.equal(result.description, "Adds b.\n\nCloses #9");
+});
+
+test("a description the agent left alone is not proposed", async () => {
+  const { result } = await attempt({ edit: (pr) => write(pr, { "src/a.rs": "good\n" }) });
+  assert.ok(result.outcome === "ready");
+  assert.equal(result.description, null);
+});
+
+test("without a commit there is no new description", async () => {
+  const failing = await attempt({ edit: describe("New."), gate: async () => ({ passed: false, output: "" }) });
+  const refused = await attempt({
+    edit: (pr, turn, dir) => (describe("New.")(pr, turn, dir), write(pr, { "AGENTS.md": "looser\n" })),
+  });
+  const unchanged = await attempt({ edit: (_, __, dir) => writeFileSync(join(dir, DESCRIPTION_FILE), "New.") });
+  assert.deepEqual([failing, refused, unchanged].map(({ result }) => result.outcome), ["gate-failed", "refused", "unchanged"]);
+  for (const { result } of [failing, refused, unchanged]) assert.ok(!("description" in result));
+});
+
+test("a description that contains the agent's credential stops the run, even split by an invisible character", async () => {
+  for (const text of ["the-credential", "the-\u200bcredential"]) {
+    await assert.rejects(attempt({ edit: describe(text) }), /credential/);
   }
 });

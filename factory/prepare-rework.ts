@@ -8,6 +8,7 @@ import { comment } from "./github.ts";
 import { nextAction } from "./next-action.ts";
 import { handOver, readPr } from "./pr-state.ts";
 import { renderRework } from "./rework-comment.ts";
+import { DESCRIPTION_FILE } from "./rework.ts";
 import { trustedLogins } from "./settings.ts";
 
 const { repo, pr, state } = readPr("rework");
@@ -23,5 +24,6 @@ if (next.action !== "rework" || !review) {
   gatherPr(repo, pr);
   // The comment breaks up mentions with an invisible character, which could end up in the code.
   writeFileSync(join(workspaceDir, "review.md"), review.body.replaceAll("\u200b", ""));
+  writeFileSync(join(workspaceDir, DESCRIPTION_FILE), pr.body ?? "");
   appendFileSync(env("GITHUB_OUTPUT"), "rework=true\n");
 }

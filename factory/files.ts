@@ -25,6 +25,8 @@ export interface PrRef {
   readonly headSha: string;
   /** The PR's branch. */
   readonly headRef: string;
+  /** The description when the run started. */
+  readonly description: string;
   /** Changed files that a human has to read. */
   readonly protectedPaths: readonly string[];
 }

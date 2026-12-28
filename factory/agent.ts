@@ -6,17 +6,17 @@ import type { AgentProvider, SandboxProvider } from "@ai-hero/sandcastle";
 import { claudeActivity, logLines } from "./agent-log.ts";
 import { parseReview } from "./review.ts";
 import type { Review } from "./review.ts";
-import { parseFix } from "./rework.ts";
+import { DESCRIPTION_FILE, parseFix } from "./rework.ts";
 import type { Fix } from "./rework.ts";
 import type { TaskSettings } from "./settings.ts";
 
 /**
  * Claude Code with read access to its working directory, and nothing else
- * unless `editable` names a directory in it. `--restricted` ignores project
+ * unless `editable` names paths in it, as permission rules do. `--restricted` ignores project
  * settings, hooks and MCP servers and refuses reads elsewhere, `/proc`
  * included, where the credential is.
  */
-function claude(settings: TaskSettings, env: Record<string, string>, editable: string | null): AgentProvider {
+function claude(settings: TaskSettings, env: Record<string, string>, editable: readonly string[]): AgentProvider {
   return claudeCode(settings.model, {
     maxTurns: settings.maxTurns,
     permissionMode: "dontAsk",
@@ -30,9 +30,9 @@ function claude(settings: TaskSettings, env: Record<string, string>, editable: s
     extraArgs: [
       "--restricted",
       "--tools",
-      editable === null ? "Read,Grep,Glob" : "Read,Grep,Glob,Edit,Write",
+      editable.length === 0 ? "Read,Grep,Glob" : "Read,Grep,Glob,Edit,Write",
       // Covers every tool that edits. `dontAsk` refuses edits anywhere else.
-      ...(editable === null ? [] : ["--allowedTools", `Edit(./${editable}/**)`]),
+      ...(editable.length === 0 ? [] : ["--allowedTools", editable.map((path) => `Edit(./${path})`).join(",")]),
       "--disable-slash-commands",
       "--strict-mcp-config",
     ],
@@ -81,15 +81,15 @@ export interface AgentRun {
 
 /** Reads a PR and reports what is wrong with it. */
 export const runReview = (options: AgentRun): Promise<Review> =>
-  runAgent(options, { prompt: "review.md", editable: null, parse: parseReview });
+  runAgent(options, { prompt: "review.md", editable: [], parse: parseReview });
 
-/** Edits the files under `pr/` to fix what a review found. */
+/** Edits the files under `pr/` to fix what a review found, and the copy of the description if that makes it wrong. */
 export const runFix = (options: AgentRun): Promise<Fix> =>
-  runAgent(options, { prompt: "rework.md", editable: "pr", parse: parseFix });
+  runAgent(options, { prompt: "rework.md", editable: ["pr/**", DESCRIPTION_FILE], parse: parseFix });
 
 async function runAgent<T>(
   options: AgentRun,
-  task: { readonly prompt: string; readonly editable: string | null; readonly parse: (value: unknown) => T },
+  task: { readonly prompt: string; readonly editable: readonly string[]; readonly parse: (value: unknown) => T },
 ): Promise<T> {
   const { settings, repoDir, workspaceDir } = options;
   const agent = agents[settings.agent];

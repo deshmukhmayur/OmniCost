@@ -1,0 +1,95 @@
+import { inert, verbatimBlock } from "./markdown.ts";
+import { issueNumbers } from "./workspace.ts";
+
+/** What the script needs from the PR on GitHub to change its description. */
+export interface PrDescription {
+  /** The description as it is now. */
+  readonly read: () => string;
+  /** The issues GitHub closes when the PR merges, by its own reading. */
+  readonly closes: () => string[];
+  /** Posts a comment and returns its URL. */
+  readonly keepCopy: (comment: string) => string;
+  /** Replaces the description and returns it as GitHub stored it. */
+  readonly write: (text: string) => string;
+}
+
+export type DescriptionChange =
+  | { readonly rewritten: true; readonly copyUrl: string }
+  /** `why` completes "The description was not changed: …". */
+  | { readonly rewritten: false; readonly why: string };
+
+/** Longer than any description needs to be, and well within GitHub's limit of 65,536. */
+const MAX_LENGTH = 20_000;
+const MAX_COMMENT_LENGTH = 65_000;
+
+const lines = (text: string) => text.replaceAll("\r\n", "\n").trimEnd();
+
+/** What the agent made of its copy of the description, safe to post, or null if it left it alone. */
+export const proposedDescription = (original: string, edited: string): string | null =>
+  lines(edited) === lines(original) ? null : inert(lines(edited));
+
+/**
+ * Every phrase that could link an issue: a keyword and what it is followed by,
+ * in any form GitHub knows (`#1`, `GH-1`, `owner/repo#1`, a URL), Markdown
+ * around it included. It finds more than GitHub does, on purpose: phrases that
+ * all stay the same can't link anything else.
+ */
+function linkPhrases(body: string): string[] {
+  const issue = String.raw`(?:https?://[\w.]*github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+|(?:[\w.-]+/[\w.-]+)?#\d+|GH-\d+)\w*`;
+  const between = String.raw`(?:[^\p{L}\p{N}]|\band\b){0,40}?(?:(?<=\[)[^[\]]{0,200}\]\(<?)?`;
+  const keyword = String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs)`;
+  const phrase = new RegExp(`${keyword}${between}${issue}(?:${between}${issue})*`, "giu");
+  const text = body.replaceAll(/\\(?=[!-/:-@[-`{-~])/g, "").replaceAll(/\s+/g, " ");
+  return (text.match(phrase) ?? []).sort();
+}
+
+/** Without comments and code, where GitHub reads no links. */
+const withoutCode = (body: string) =>
+  lines(body)
+    .replaceAll(/<!--[^]*?(?:-->|$)/g, "")
+    .replaceAll(/^ {0,3}(`{3,}|~{3,})[^]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![^]))/gm, "")
+    .replaceAll(/^(?: {4}|\t).*$/gm, "")
+    .replaceAll(/(?<!`)(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, "");
+
+const same = (a: readonly unknown[], b: readonly unknown[]) => JSON.stringify(a) === JSON.stringify(b);
+
+const sameLinks = (a: string, b: string) =>
+  same(issueNumbers(a).sort(), issueNumbers(b).sort()) &&
+  same(linkPhrases(a), linkPhrases(b)) &&
+  same(linkPhrases(withoutCode(a)), linkPhrases(withoutCode(b)));
+
+const renderCopy = (description: string) =>
+  [
+    "## Rework: the description until now",
+    "The factory is about to replace this PR's description. This is the text it had, so that nothing is lost.",
+    verbatimBlock(description),
+  ].join("\n\n");
+
+const kept = (why: string): DescriptionChange => ({ rewritten: false, why });
+const edited = kept("someone edited it while this ran, so theirs was kept.");
+
+/**
+ * Replaces a PR's description, unless a person changed it since `atStart` or
+ * the new text breaks a rule. The old text is posted first, so a run that
+ * breaks at any point has lost nothing.
+ */
+export function rewriteDescription(
+  pr: PrDescription,
+  { atStart, proposed }: { readonly atStart: string; readonly proposed: string },
+): DescriptionChange {
+  if (pr.read() !== atStart) return edited;
+  if (proposed.trim() === "") return kept("the agent's new text is empty.");
+  if (proposed.length > MAX_LENGTH) return kept(`the agent's new text is longer than ${MAX_LENGTH} characters.`);
+  if (!sameLinks(atStart, proposed)) return kept("the agent's new text changes its issue links.");
+  const copy = renderCopy(atStart);
+  if (copy.length > MAX_COMMENT_LENGTH) return kept("the old text is too long to keep in a comment.");
+
+  const closes = pr.closes();
+  const copyUrl = pr.keepCopy(copy);
+  // GitHub has no "update only if unchanged", so this looks again right before.
+  if (pr.read() !== atStart) return edited;
+  const written = pr.write(proposed);
+  if (same(pr.closes(), closes)) return { rewritten: true, copyUrl };
+  if (pr.read() === written) pr.write(atStart);
+  return kept("GitHub read other issue links in the agent's new text, so the old one was put back.");
+}
