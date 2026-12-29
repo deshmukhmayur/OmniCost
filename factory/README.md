@@ -6,6 +6,8 @@ Agents that work on OmniCost's pull requests, run by GitHub Actions through [San
 
 Opening a PR that is not a draft, or marking one ready, starts a review. The `review` label asks for one at any time, on drafts too; it disappears when a run takes it. A comment follows with a pass or fail verdict, findings linked to files and lines, the commit that was read and the run that read it. It also names any files the PR changes that run the factory or shape how it judges code, for you to read yourself: `.github/`, `factory/`, `AGENTS.md`, `CLAUDE.md`, `intent.md`, `GLOSSARY.md` and `scripts/gate.sh`. A review never pushes, and nothing in the factory approves or merges.
 
+The verdict also shows among the PR's checks, as the status `factory/verdict` on the commit that was read: green for a pass, red for a fail, with a link to the run. The `review-pr` job beside it only says whether the review ran, so it is green after a fail too. A newer commit has no status until it is reviewed itself, and a run that ends without a verdict sets none. The status is advice like the comment, so don't make it a required check. If it can't be set, the run's log has a warning and everything else goes on; the comment is the record.
+
 A run starts only when the PR's branch is in this repository and its author is in `trustedLogins`, and it was triggered by someone on that list or dispatched by another factory run. Runs on one PR wait for each other. A commit is not reviewed twice:
 
 - without the label, when it already has a verdict;
@@ -78,7 +80,7 @@ The policy covers `factory-review.yml` only: a new trigger there has to be added
 - **The PR is data.** Its text, issues, diff and files are written as files for the agent to read, and never put in the prompt.
 - **The agent CLI gets no configuration from the PR.** `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`, ignore files and symlinks are left out of the files it sees (`snapshot.ts`), and Claude Code is told to load none of them (`agent.ts`). Changes to them are still in the diff.
 - **The agent has no shell or network tools.** The review agent can only read. The rework agent can also edit, but only under `pr/` and in a copy of the PR's description. Reads outside the workspace are refused.
-- **Credentials are apart.** The agent's token, the GitHub token, the App's key and the App's token are each in a step of their own. The agent's container gets the agent's token only.
+- **Credentials are apart.** The agent's token, the GitHub token, the App's key and the App's token are each in a step of their own. The agent's container gets the agent's token only. Of all the factory's jobs only `review-pr` may write commit statuses (`statuses: write`), with the GitHub token, which the agent's step never gets.
 - **The gate's container holds nothing** (`gate.ts`). It gets no environment and no credential, and works on a copy of read-only files. All that comes back is its output and whether it passed. It runs `main`'s `scripts/gate.sh`, so the PR can't loosen it.
 - **The commit comes from the agent's edits** (`rework.ts`), never from files the gate could write to. It is built from git objects, so the PR's attributes, filters, symlinks and hooks have no say, and it is exactly the tree the gate judged.
 - **Protected files are checked on the final diff**, by `main`'s code, before the gate and the push.
@@ -88,7 +90,7 @@ The policy covers `factory-review.yml` only: a new trigger there has to be added
 
 - **The secrets are for runs on `main` only.** They are in an environment that refuses a job on any other branch, so a workflow pushed to a branch can't read them.
 
-What is left: write access still means full trust. A workflow pushed to a branch can act as `github-actions[bot]`, and so post a false verdict, and `main` needs no approving review, so whoever can merge can change what runs there. Text in a PR can still try to talk an agent into a pass or a bad edit, so a pass is advice, rework is a commit like any other, a rewritten description is the agent's word, and the maintainer decides. The PR's code can also fake a passing gate in rework's container; CI then judges the commit again. A PR that changes the factory takes effect once merged, so read those yourself.
+What is left: write access still means full trust. A workflow pushed to a branch can act as `github-actions[bot]`, and so post a false verdict, and anyone with write access can set `factory/verdict` on any commit by hand, so a green one proves nothing by itself. `main` needs no approving review, so whoever can merge can change what runs there. Text in a PR can still try to talk an agent into a pass or a bad edit, so a pass is advice, rework is a commit like any other, a rewritten description is the agent's word, and the maintainer decides. The PR's code can also fake a passing gate in rework's container; CI then judges the commit again. A PR that changes the factory takes effect once merged, so read those yourself.
 
 ## The marker
 
