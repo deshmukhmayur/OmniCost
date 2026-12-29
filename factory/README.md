@@ -98,12 +98,30 @@ The first line of each verdict is `<!-- factory:review {"verdict":"fail","sha":"
 
 ## Working on it
 
+In `factory/`:
+
 ```sh
 npm ci --ignore-scripts
 npm run typecheck
 npm test
-node smoke.ts   # the review path against a scripted model API; needs `claude`, not Docker.
-                # With an image (see the file) it also runs rework and the gate.
+node smoke.ts   # the review path against a scripted model API; needs `claude`, not a container
 ```
 
-CI runs the first three on every PR. When the factory, toolchain or gate changes, it also builds the image and runs the smoke test in Docker, without secrets.
+With the agent image, the smoke test also runs rework and the gate. Build the image from the repository root:
+
+```sh
+podman build -t omnicost-factory -f factory/Dockerfile --build-arg AGENT_UID="$(id -u)" --build-arg AGENT_GID="$(id -g)" .
+FACTORY_IMAGE=omnicost-factory FACTORY_ENGINE=podman node factory/smoke.ts
+```
+
+Always use that name, and keep the image for the next ticket: a first build can take 6 minutes or more, and a later one reuses its layers. With Docker, build with `docker` and leave out `FACTORY_ENGINE`.
+
+Lint the workflows with [actionlint](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) 1.7.12, the version CI uses. Run it from the repository root, or it reports errors that `.github/actionlint.yaml` ignores:
+
+```sh
+actionlint
+```
+
+A smoke run that fails keeps its temp directory and prints where it is. Delete it when you are done.
+
+CI runs the type check, the tests and the lint on every PR. When the factory, toolchain or gate changes, it also builds the image and runs the smoke test in Docker, without secrets.

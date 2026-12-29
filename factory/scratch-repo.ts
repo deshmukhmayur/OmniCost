@@ -1,11 +1,11 @@
-/** For tests: a throwaway git repository. */
+/** For tests: a throwaway git repository, removed when the test ends. */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tempDir } from "./temp-dir.ts";
 
 export function scratchRepo(files: Record<string, string>, links: Record<string, string> = {}) {
-  const root = mkdtempSync(join(tmpdir(), "factory-test-"));
+  const root = tempDir("factory-test-");
   const repoDir = join(root, "repo");
   mkdirSync(repoDir);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
