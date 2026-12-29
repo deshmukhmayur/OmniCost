@@ -12,7 +12,7 @@ const runUrl = "https://github.com/o/r/actions/runs/1/attempts/1";
 const author = { login: trustedLogins[0] };
 const finding = { file: "src/a.rs", line: 7, rule: "AGENTS.md: strict offline", problem: "Opens a socket." };
 const passed = { summary: "Fine.", findings: [] };
-const failed = { summary: "Two problems.", findings: [finding, finding] };
+const failed = { summary: "One problem.", findings: [finding] };
 
 const events = {
   "a PR event": { action: "opened", pull_request: { number: 7, draft: false }, sender: author },
@@ -36,7 +36,7 @@ else console.log("{}");
 `;
 
 /** Runs the workflow's publish step. Without a review, the agent's step crashed. */
-function publish(t: TestContext, { event = events["a PR event"] as object, review = null as object | null, refuseStatus = false }) {
+function publish(t: TestContext, { event = events["a PR event"] as object, review = null as object | null, refuseStatus = false, head = sha }) {
   const root = mkdtempSync(join(tmpdir(), "factory-publish-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "factory"));
@@ -59,7 +59,7 @@ function publish(t: TestContext, { event = events["a PR event"] as object, revie
       GITHUB_RUN_ID: "1",
       GITHUB_RUN_ATTEMPT: "1",
       GH_CALLS: calls,
-      FAKE_PR: JSON.stringify({ number: 7, user: author, head: { sha, repo: { full_name: "o/r" } }, draft: false, state: "open", labels: [] }),
+      FAKE_PR: JSON.stringify({ number: 7, user: author, head: { sha: head, repo: { full_name: "o/r" } }, draft: false, state: "open", labels: [] }),
       ...(refuseStatus ? { REFUSE_STATUS: "1" } : {}),
     },
   });
@@ -75,7 +75,7 @@ const fields = (args: string[]) => args.filter((_, i) => args[i - 1] === "-f").s
 for (const [startedBy, event] of Object.entries(events)) {
   for (const [review, state, description] of [
     [passed, "success", "No findings"],
-    [failed, "failure", "2 findings"],
+    [failed, "failure", "1 finding"],
   ] as const) {
     test(`a review started by ${startedBy} sets ${state} on the commit it read, linked to the run`, (t) => {
       const { exitCode, statuses, comments, reworks } = publish(t, { event, review });
@@ -94,6 +94,13 @@ for (const [startedBy, event] of Object.entries(events)) {
     });
   }
 }
+
+test("a commit pushed during the review gets no status: the one that was read does", (t) => {
+  const { statuses } = publish(t, { review: { ...failed, findings: [finding, finding] }, head: "f".repeat(40) });
+  assert.equal(statuses.length, 1);
+  assert.ok(statuses[0]!.args.includes(`repos/o/r/statuses/${sha}`));
+  assert.ok(statuses[0]!.args.includes("description=2 findings"));
+});
 
 test("a status that can't be posted costs neither the comment nor the rework, and the log says so", (t) => {
   const { exitCode, log, statuses, comments, reworks } = publish(t, { review: failed, refuseStatus: true });

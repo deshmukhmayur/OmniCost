@@ -1,3 +1,4 @@
+import type { CommitStatus } from "./github.ts";
 import { code, codeList, safe } from "./markdown.ts";
 import type { NextAction, PastReview } from "./next-action.ts";
 
@@ -74,14 +75,6 @@ function nextStep(next: NextAction): string {
 
 /** Any finding is a fail. */
 export const verdictOf = (review: Review): PastReview["verdict"] => (review.findings.length === 0 ? "pass" : "fail");
-
-/** A commit status, with the fields GitHub's API takes. */
-export interface CommitStatus {
-  readonly state: "success" | "failure";
-  readonly context: string;
-  readonly description: string;
-  readonly target_url: string;
-}
 
 /** The verdict as a status for the commit that was read. */
 export function renderStatus(review: Review, runUrl: string): CommitStatus {
