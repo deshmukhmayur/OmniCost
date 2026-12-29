@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 
 /** Runs `gh`, which reads its token from GH_TOKEN, and returns its output. */
-export function gh(args: readonly string[], input?: string): string {
-  return execFileSync("gh", args, { encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024 });
+export function gh(args: readonly string[], input?: string, timeout?: number): string {
+  return execFileSync("gh", args, { encoding: "utf8", input, timeout, maxBuffer: 64 * 1024 * 1024 });
 }
 
 export const ghJson = (args: readonly string[], input?: string) => JSON.parse(gh(args, input));
@@ -27,3 +27,15 @@ export const dispatch = (repo: string, workflow: "factory-review.yml" | "factory
 /** Comments on a PR and returns the comment's URL. */
 export const comment = (repo: string, number: number, body: string) =>
   gh(["pr", "comment", String(number), "--repo", repo, "--body-file", "-"], body);
+
+/** A commit status, with the fields GitHub's API takes. */
+export interface CommitStatus {
+  readonly state: "success" | "failure";
+  readonly context: string;
+  readonly description: string;
+  readonly target_url: string;
+}
+
+/** Sets a status on a commit. Gives up after 30 seconds, so that it can't hold up what follows. */
+export const setStatus = (repo: string, sha: string, status: CommitStatus) =>
+  gh(["api", `repos/${repo}/statuses/${sha}`, ...Object.entries(status).flatMap(([key, value]) => ["-f", `${key}=${value}`])], undefined, 30_000);

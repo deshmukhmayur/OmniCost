@@ -45,6 +45,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: write
+      statuses: write # to show the verdict on the commit
     env:
       FACTORY_IMAGE: omnicost-factory
     steps:

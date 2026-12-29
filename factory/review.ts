@@ -1,3 +1,4 @@
+import type { CommitStatus } from "./github.ts";
 import { code, codeList, safe } from "./markdown.ts";
 import type { NextAction, PastReview } from "./next-action.ts";
 
@@ -74,6 +75,18 @@ function nextStep(next: NextAction): string {
 
 /** Any finding is a fail. */
 export const verdictOf = (review: Review): PastReview["verdict"] => (review.findings.length === 0 ? "pass" : "fail");
+
+/** The verdict as a status for the commit that was read. */
+export function renderStatus(review: Review, runUrl: string): CommitStatus {
+  const count = review.findings.length;
+  return {
+    state: verdictOf(review) === "pass" ? "success" : "failure",
+    // Unlike any job's name: a green job only means that the review ran.
+    context: "factory/verdict",
+    description: count === 0 ? "No findings" : `${count} finding${count === 1 ? "" : "s"}`,
+    target_url: runUrl,
+  };
+}
 
 /** The PR comment. Its first line is the marker `readVerdict` reads. */
 export function renderComment(review: Review, { repo, sha, runUrl, protectedPaths, next }: CommentContext): string {
