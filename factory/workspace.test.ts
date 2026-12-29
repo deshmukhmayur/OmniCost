@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { tempDir } from "./temp-dir.ts";
 import { protectedPaths, issueNumbers, writeWorkspace } from "./workspace.ts";
 
 test("a PR cannot hide a change by making the file look binary or renaming it", () => {
-  const root = mkdtempSync(join(tmpdir(), "factory-workspace-"));
+  const root = tempDir("factory-workspace-");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   const commit = () => {
     git("add", "-Af");

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { writeSnapshot } from "./snapshot.ts";
+import { tempDir } from "./temp-dir.ts";
 
 function snapshotOf(files: Record<string, string>, links: Record<string, string> = {}) {
-  const root = mkdtempSync(join(tmpdir(), "factory-snapshot-"));
+  const root = tempDir("factory-snapshot-");
   const repo = join(root, "repo");
   mkdirSync(repo);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });

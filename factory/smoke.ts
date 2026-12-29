@@ -10,11 +10,12 @@
  *   FACTORY_IMAGE=<image> FACTORY_ENGINE=podman node smoke.ts   # rootless Podman
  *   node smoke.ts                                               # review only, the local `claude`, no container
  *
- * Add `review` or `rework` to run just that one.
+ * Add `review` or `rework` to run just that one. A run that fails keeps its
+ * temp directory and prints where it is.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
@@ -34,6 +35,10 @@ const token = "fake-credential-0123456789";
 // In this process's environment too, as in the workflow, so that a container that inherits it fails the test.
 process.env["CLAUDE_CODE_OAUTH_TOKEN"] = token;
 const root = mkdtempSync(join(tmpdir(), "factory-smoke-"));
+process.on("exit", (code) => {
+  if (code === 0) rmSync(root, { recursive: true, force: true });
+  else console.error(`The smoke test failed. Its files are in ${root}`);
+});
 const checkout = resolve(import.meta.dirname, "..");
 // A copy, because rework adds commits to it.
 const repoDir = join(root, "repo");
@@ -52,8 +57,9 @@ const agentRun = (task: keyof typeof tasks, workspaceDir: string, url: string, l
   sandbox: image
     ? // The host's network, so the container can reach the stand-in API.
       { docker, podman }[engine]({ imageName: image, network: "host", ...hardening })
-    : noSandbox(),
-  agentEnv: { CLAUDE_CODE_OAUTH_TOKEN: token, ANTHROPIC_BASE_URL: url, ...(image ? {} : { HOME: root }) },
+    : // Not in `agentEnv`: every value there is masked in the log, as a credential.
+      noSandbox({ env: { HOME: root, TMPDIR: root } }),
+  agentEnv: { CLAUDE_CODE_OAUTH_TOKEN: token, ANTHROPIC_BASE_URL: url },
   repoDir: checkout,
   workspaceDir,
   logFile: join(root, `${task}.log`),
