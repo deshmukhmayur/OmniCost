@@ -57,7 +57,7 @@ const agentRun = (task: keyof typeof tasks, workspaceDir: string, url: string, l
   sandbox: image
     ? // The host's network, so the container can reach the stand-in API.
       { docker, podman }[engine]({ imageName: image, network: "host", ...hardening })
-    : // Not in `agentEnv`, whose values are credentials and masked in the log.
+    : // Not in `agentEnv`: every value there is masked in the log, as a credential.
       noSandbox({ env: { HOME: root, TMPDIR: root } }),
   agentEnv: { CLAUDE_CODE_OAUTH_TOKEN: token, ANTHROPIC_BASE_URL: url },
   repoDir: checkout,
