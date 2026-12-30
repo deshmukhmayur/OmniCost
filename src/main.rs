@@ -140,25 +140,33 @@ fn load_config(flag: Option<&PathBuf>) -> Result<(Config, PathBuf)> {
     Ok((cfg, path))
 }
 
+fn check_positive(flag: &str, value: Option<f64>) -> Result<(), OmniError> {
+    match value {
+        Some(v) if !(v.is_finite() && v > 0.0) => Err(OmniError::InvalidInput(format!(
+            "{flag} must be a positive, finite number, got {v}"
+        ))),
+        _ => Ok(()),
+    }
+}
+
+fn check_not_negative(flag: &str, value: Option<f64>) -> Result<(), OmniError> {
+    match value {
+        Some(v) if !config::is_finite_and_not_negative(v) => Err(OmniError::InvalidInput(format!(
+            "{flag} must be a finite number >= 0, got {v}"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 fn cmd_calculate_print3d(args: Print3dArgs) -> Result<()> {
-    if let Some(w) = args.weight_grams
-        && w <= 0.0
-    {
-        return Err(OmniError::InvalidInput(format!(
-            "--weight-grams must be a positive number, got {}",
-            w
-        ))
-        .into());
-    }
-    if let Some(t) = args.time_hours
-        && t <= 0.0
-    {
-        return Err(OmniError::InvalidInput(format!(
-            "--time-hours must be a positive number, got {}",
-            t
-        ))
-        .into());
-    }
+    check_positive("--weight-grams", args.weight_grams)?;
+    check_positive("--time-hours", args.time_hours)?;
+    check_not_negative("--spool-cost", args.spool_cost)?;
+    check_not_negative("--power-watts", args.power_watts)?;
+    check_not_negative("--wear-cost-per-hour", args.wear_cost_per_hour)?;
+    check_not_negative("--labor-hours", args.labor_hours)?;
+    check_not_negative("--labor-rate", args.labor_rate)?;
+    check_not_negative("--margin-percent", args.margin_percent)?;
 
     let (cfg, _path) = load_config(args.config.as_ref())?;
     let (facts, pricing) = resolve_print3d(&cfg, &args)?;
@@ -346,11 +354,7 @@ fn cmd_config_set_electricity(
             OmniError::InvalidInput("nothing to set: pass --rate and/or --mode".into()).into(),
         );
     }
-    if let Some(r) = rate
-        && r < 0.0
-    {
-        return Err(OmniError::InvalidInput(format!("--rate must be >= 0, got {}", r)).into());
-    }
+    check_not_negative("--rate", rate)?;
     let (mut cfg, path) = load_config(path.as_ref())?;
     if let Some(r) = rate {
         cfg.electricity.flat_rate_per_kwh = r;

@@ -233,3 +233,119 @@ fn zero_cost_rows_are_hidden() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Runs a valid estimate with `extra` flags added; the inputs are the ones
+/// from the bug report, so a rejected run is due to `extra` alone.
+fn run_estimate(dir: &std::path::Path, extra: &[&str]) -> (i32, String, String) {
+    let mut args = vec!["calculate", "3d-print"];
+    for default in [
+        "--weight-grams=100",
+        "--time-hours=5",
+        "--spool-cost=1000",
+        "--power-watts=150",
+    ] {
+        let (flag, _) = default.split_once('=').unwrap();
+        if !extra.iter().any(|e| e.starts_with(flag)) {
+            args.push(default);
+        }
+    }
+    args.extend(extra);
+    run(dir, &args)
+}
+
+#[test]
+fn bad_flag_numbers_exit_2_naming_flag_and_value() {
+    let dir = temp_dir("badflags");
+    let flags = [
+        "--weight-grams",
+        "--time-hours",
+        "--spool-cost",
+        "--power-watts",
+        "--wear-cost-per-hour",
+        "--labor-hours",
+        "--labor-rate",
+        "--margin-percent",
+    ];
+    for flag in flags {
+        for value in ["-5", "NaN", "inf", "-inf"] {
+            let arg = format!("{flag}={value}");
+            let (code, stdout, stderr) = run_estimate(&dir, &[&arg]);
+            assert_eq!(code, 2, "{arg}: stdout: {stdout} stderr: {stderr}");
+            assert_eq!(stdout, "", "{arg}");
+            assert!(
+                stderr.contains(&format!("{flag} must be"))
+                    && stderr.contains(&format!("got {value}")),
+                "{arg}: {stderr}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn zero_is_accepted_for_every_flag_but_weight_and_time() {
+    let dir = temp_dir("zeroflags");
+    let (code, stdout, stderr) = run_estimate(
+        &dir,
+        &[
+            "--spool-cost=0",
+            "--power-watts=0",
+            "--wear-cost-per-hour=0",
+            "--labor-hours=0",
+            "--labor-rate=0",
+            "--margin-percent=0",
+        ],
+    );
+    assert_eq!(code, 0, "stderr: {}", stderr);
+    assert!(stdout.contains("₹0.00"), "stdout: {}", stdout);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn bad_profile_number_is_a_config_error_not_an_estimate() {
+    let dir = temp_dir("badprofile");
+    let mut cfg = omnicost::config::default_config();
+    cfg.profiles.printers[0].power_watts = -120.0;
+    omnicost::config::save(&cfg, &dir.join("config.json")).unwrap();
+    let (code, stdout, stderr) = run(
+        &dir,
+        &[
+            "calculate",
+            "3d-print",
+            "--weight-grams=100",
+            "--time-hours=5",
+            "--printer=Ender-3 V2",
+            "--material=Generic PLA",
+        ],
+    );
+    assert_eq!(code, 2, "stdout: {} stderr: {}", stdout, stderr);
+    assert_eq!(stdout, "");
+    assert!(stderr.contains("invalid config"), "stderr: {}", stderr);
+    assert!(
+        stderr.contains("Ender-3 V2") && stderr.contains("power_watts"),
+        "stderr: {}",
+        stderr
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn set_electricity_rejects_bad_rate_and_keeps_the_config() {
+    let dir = temp_dir("badrate");
+    let path = dir.join("config.json");
+    omnicost::config::save(&omnicost::config::default_config(), &path).unwrap();
+    let before = std::fs::read_to_string(&path).unwrap();
+    for value in ["-1", "NaN", "inf"] {
+        let (code, _, stderr) = run(
+            &dir,
+            &["config", "set-electricity", &format!("--rate={value}")],
+        );
+        assert_eq!(code, 2, "{value}: {stderr}");
+        assert!(
+            stderr.contains("--rate must be") && stderr.contains(&format!("got {value}")),
+            "{value}: {stderr}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "{value}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

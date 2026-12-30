@@ -84,6 +84,8 @@ FINAL PRICE                                      ₹326.02
 | `--no-gst` | Skip GST for this estimate |
 | `--config <path>` | Use an alternate config file (overrides `OMNICOST_CONFIG`) |
 
+Every number must be finite, and all except weight and time may be zero but not negative.
+
 ### `omnicost config show`
 
 Print the resolved configuration.
@@ -127,6 +129,7 @@ Config lives at `~/.config/omnicost/config.json` (override with `OMNICOST_CONFIG
 Notes:
 
 - Slab tiers must be contiguous (`min_units` = previous `max_units` + 1), rates must be positive, and the top tier must be open-ended (`"max_units": null`). Invalid configs fail with a readable error naming the offending field.
+- Printer and material profile numbers must be zero or more. The whole config is checked, so a bad profile is an error even when the estimate doesn't use it.
 - Only `INR` is supported in v1; other currencies error cleanly.
 
 ## Error handling
