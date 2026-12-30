@@ -1,4 +1,4 @@
-use omnicost::config::{Slab, default_config, load, save, validate, validate_slabs};
+use omnicost::config::{Config, Slab, default_config, load, save, validate, validate_slabs};
 use std::fs;
 
 fn temp_path(name: &str) -> std::path::PathBuf {
@@ -100,4 +100,36 @@ fn save_then_load_roundtrip() {
     assert!(!created);
     assert_eq!(loaded.electricity.mode, "slabs");
     let _ = fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn bad_profile_numbers_rejected_naming_profile_and_field() {
+    type SetField = fn(&mut Config, f64);
+    let fields: [(&str, &str, SetField); 3] = [
+        ("Ender-3 V2", "power_watts", |c, v| {
+            c.profiles.printers[0].power_watts = v
+        }),
+        ("Ender-3 V2", "wear_cost_per_hour", |c, v| {
+            c.profiles.printers[0].wear_cost_per_hour = Some(v)
+        }),
+        ("Generic PLA", "cost_per_kg", |c, v| {
+            c.profiles.materials[0].cost_per_kg = v
+        }),
+    ];
+    for (profile, field, set) in fields {
+        for bad in [-1.0, f64::NAN, f64::INFINITY] {
+            let mut cfg = default_config();
+            set(&mut cfg, bad);
+            let err = validate(&cfg).unwrap_err();
+            assert!(matches!(err, omnicost::errors::OmniError::InvalidConfig(_)));
+            let msg = err.to_string();
+            assert!(msg.contains(profile) && msg.contains(field), "{msg}");
+        }
+        let mut cfg = default_config();
+        set(&mut cfg, 0.0);
+        validate(&cfg).unwrap();
+    }
+    let mut cfg = default_config();
+    cfg.profiles.printers[0].wear_cost_per_hour = None;
+    validate(&cfg).unwrap();
 }

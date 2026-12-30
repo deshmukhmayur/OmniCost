@@ -191,6 +191,33 @@ pub fn validate(config: &Config) -> Result<(), OmniError> {
     }
     validate_mode(&config.electricity.mode)?;
     validate_slabs(&config.electricity.msedcl_slabs)?;
+    validate_profiles(&config.profiles)?;
+    Ok(())
+}
+
+/// The rule for every amount and rate that may be zero, in flags and profiles.
+pub fn is_finite_and_not_negative(value: f64) -> bool {
+    value.is_finite() && value >= 0.0
+}
+
+fn validate_profiles(profiles: &Profiles) -> Result<(), OmniError> {
+    let check = |kind: &str, name: &str, field: &str, value: f64| {
+        if is_finite_and_not_negative(value) {
+            return Ok(());
+        }
+        Err(OmniError::InvalidConfig(format!(
+            "{kind} profile {name:?}: {field} must be a finite number >= 0, got {value}"
+        )))
+    };
+    for p in &profiles.printers {
+        check("printer", &p.name, "power_watts", p.power_watts)?;
+        if let Some(wear) = p.wear_cost_per_hour {
+            check("printer", &p.name, "wear_cost_per_hour", wear)?;
+        }
+    }
+    for m in &profiles.materials {
+        check("material", &m.name, "cost_per_kg", m.cost_per_kg)?;
+    }
     Ok(())
 }
 
